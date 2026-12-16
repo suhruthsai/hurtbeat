@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends, Path, Query, status
 
 from app import trends
+from app.domain import resolve_timestamp
 from app.dependencies import get_clock, get_repository
 from app.errors import error_response
 from app.repository import SymptomRepository
@@ -51,7 +52,7 @@ def create_symptom(
         patient_id=payload.patient_id,
         description=payload.description,
         severity=payload.severity,
-        timestamp=payload.timestamp or now,
+        timestamp=resolve_timestamp(payload.timestamp, now),
     )
     return SymptomCreatedResponse(message="Symptom logged successfully.", data=SymptomRead.model_validate(log))
 

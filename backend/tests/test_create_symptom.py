@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -131,6 +132,25 @@ def test_invalid_input_is_not_persisted(client: TestClient) -> None:
     client.post("/api/symptoms", json=make_payload(severity=99))
 
     assert client.get("/api/patients/patient-001/symptoms").json()["count"] == 0
+
+
+def test_future_check_uses_the_injected_clock(client: TestClient) -> None:
+    # 10 minutes after the frozen "now": already in the past in real time,
+    # but in the future for the app, so it must be rejected.
+    ten_minutes_later = (FROZEN_NOW + timedelta(minutes=10)).isoformat()
+
+    response = client.post("/api/symptoms", json=make_payload(timestamp=ten_minutes_later))
+
+    assert response.status_code == 422
+    assert _field_messages(response)["timestamp"] == "Timestamp cannot be in the future."
+
+
+def test_small_clock_skew_is_tolerated(client: TestClient) -> None:
+    four_minutes_later = (FROZEN_NOW + timedelta(minutes=4)).isoformat()
+
+    response = client.post("/api/symptoms", json=make_payload(timestamp=four_minutes_later))
+
+    assert response.status_code == 201
 
 
 def test_duplicate_timestamp_returns_409(client: TestClient) -> None:

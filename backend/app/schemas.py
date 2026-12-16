@@ -7,7 +7,7 @@ are written for patients, not developers, because the frontend shows them.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from typing import Annotated
 
 from pydantic import (
@@ -25,9 +25,6 @@ from app.models import DESCRIPTION_MAX_LENGTH, PATIENT_ID_MAX_LENGTH, SEVERITY_M
 # Letters, digits, '-' and '_'; must start with a letter or digit. Restricting
 # the alphabet keeps IDs safe to place in URLs and log lines.
 PATIENT_ID_PATTERN = rf"^[A-Za-z0-9][A-Za-z0-9_-]{{0,{PATIENT_ID_MAX_LENGTH - 1}}}$"
-
-# Small allowance for clocks on the patient's device running slightly ahead.
-FUTURE_TOLERANCE = timedelta(minutes=5)
 
 PatientId = Annotated[str, StringConstraints(pattern=PATIENT_ID_PATTERN)]
 
@@ -77,12 +74,10 @@ class SymptomCreate(BaseModel):
 
     @field_validator("timestamp")
     @classmethod
-    def _timestamp_not_in_future(cls, value: datetime | None) -> datetime | None:
-        if value is None:
-            return None
-        if value > datetime.now(timezone.utc) + FUTURE_TOLERANCE:
-            raise ValueError("Timestamp cannot be in the future.")
-        return value.astimezone(timezone.utc)
+    def _timestamp_to_utc(cls, value: datetime | None) -> datetime | None:
+        # The "not in the future" rule needs the injectable clock, so it lives
+        # in app.domain.resolve_timestamp rather than here.
+        return value.astimezone(timezone.utc) if value is not None else None
 
 
 class SymptomRead(BaseModel):
