@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-DEFAULT_DATABASE_URL = "sqlite:///./symptra.db"
+DEFAULT_DATABASE_URL = "sqlite:///./hurtbeat.db"
 DEFAULT_CORS_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
 
 
@@ -21,8 +21,8 @@ class Settings:
 
 
 def load_settings() -> Settings:
-    raw_origins = os.getenv("SYMPTRA_CORS_ORIGINS", DEFAULT_CORS_ORIGINS)
+    raw_origins = os.getenv("HURTBEAT_CORS_ORIGINS", DEFAULT_CORS_ORIGINS)
     return Settings(
-        database_url=os.getenv("SYMPTRA_DATABASE_URL", DEFAULT_DATABASE_URL),
+        database_url=os.getenv("HURTBEAT_DATABASE_URL", DEFAULT_DATABASE_URL),
         cors_origins=tuple(o.strip() for o in raw_origins.split(",") if o.strip()),
     )

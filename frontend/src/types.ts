@@ -1,4 +1,4 @@
-/** Shapes returned by the Symptra API (mirrors backend/app/schemas.py). */
+/** Shapes returned by the Hurtbeat API (mirrors backend/app/schemas.py). */
 
 export interface SymptomLog {
   id: number

@@ -4,7 +4,7 @@ Before recording: `python -m scripts.seed --reset`, start the backend and fronte
 http://localhost:5173 and http://127.0.0.1:8000/docs in two tabs.
 
 ## 1. What it is (30 s)
-- Symptra: patients log symptoms with a 1–10 severity; clinicians get a clean timeline and a 30-day trend.
+- Hurtbeat: patients log symptoms with a 1–10 severity; clinicians get a clean timeline and a 30-day trend.
 - Stack: FastAPI + SQLAlchemy + SQLite, React + TypeScript + Recharts. About 100 automated tests.
 
 ## 2. Product walkthrough (1.5 min)

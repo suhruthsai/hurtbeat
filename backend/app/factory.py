@@ -15,7 +15,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
 
     app = FastAPI(
-        title="Symptra API",
+        title="Hurtbeat API",
         version="0.1.0",
         description="Log patient-reported symptoms and summarise severity trends for clinicians.",
     )

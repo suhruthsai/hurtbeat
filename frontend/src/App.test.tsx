@@ -75,7 +75,7 @@ describe('App', () => {
     await user.click(screen.getByRole('radio', { name: /^7 —/ }))
     await user.click(screen.getByRole('button', { name: /save entry/i }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn.t reach symptra/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn.t reach hurtbeat/i)
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(3) // header + 2, unchanged
   })
 })

@@ -10,7 +10,7 @@ import type { ApiErrorEnvelope } from '../types'
 export type ApiErrorKind = 'network' | 'timeout' | 'validation' | 'conflict' | 'server' | 'unknown'
 
 export const MESSAGES = {
-  network: "We couldn't reach Symptra. Check your internet connection and try again — your entry has not been saved yet.",
+  network: "We couldn't reach Hurtbeat. Check your internet connection and try again — your entry has not been saved yet.",
   timeout: 'The server is taking too long to respond. Your entry may not have been saved; please try again.',
   server: 'The server ran into a problem and nothing was saved. Please try again in a moment.',
   validation: 'Please check the highlighted fields.',

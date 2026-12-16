@@ -1,4 +1,4 @@
-/* Symptra — clinical, quiet, legible. One accent colour; severity colours
+/* Hurtbeat — clinical, quiet, legible. One accent colour; severity colours
    are reserved for severity so they always mean the same thing. */
 
 :root {
@@ -115,6 +115,19 @@ button, input, textarea {
   font-weight: 650;
   font-size: 16px;
   letter-spacing: -0.01em;
+}
+
+.brand__tagline {
+  font-size: 13px;
+  color: var(--ink-3);
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+
+@media (max-width: 640px) {
+  .brand__tagline {
+    display: none;
+  }
 }
 
 .patient-switcher {

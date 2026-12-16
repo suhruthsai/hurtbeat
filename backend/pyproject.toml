@@ -1,7 +1,7 @@
 [project]
-name = "symptra-backend"
+name = "hurtbeat-backend"
 version = "0.1.0"
-description = "Symptra patient symptom tracker API"
+description = "Hurtbeat patient symptom tracker API"
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]
