@@ -78,4 +78,50 @@ describe('App', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/couldn.t reach hurtbeat/i)
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(3) // header + 2, unchanged
   })
+
+  it('switches patient, remembers the choice and loads that patient\'s data', async () => {
+    serve()
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText('Morning headache')
+
+    await user.clear(screen.getByLabelText('Patient ID'))
+    await user.type(screen.getByLabelText('Patient ID'), 'patient-002')
+    await user.click(screen.getByRole('button', { name: 'Open' }))
+
+    await screen.findByText('Morning headache')
+    expect(window.localStorage.getItem('hurtbeat.patientId')).toBe('patient-002')
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/api/patients/patient-002/symptoms'))).toBe(true)
+  })
+
+  it('restores the last patient from storage on load', async () => {
+    window.localStorage.setItem('hurtbeat.patientId', 'patient-777')
+    serve()
+    render(<App />)
+
+    expect(await screen.findByLabelText('Patient ID')).toHaveValue('patient-777')
+  })
+
+  it('renders the trend chart when there is data to plot', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/symptoms/trend')) {
+        return jsonResponse(
+          makeTrend({
+            overall_average: 5,
+            total_entries: 2,
+            points: [
+              { date: '2026-12-15', average_severity: 4, entry_count: 1 },
+              { date: '2026-12-16', average_severity: 6, entry_count: 1 },
+            ],
+          }),
+        )
+      }
+      return jsonResponse({ patient_id: 'patient-001', count: 2, data: existing })
+    })
+    render(<App />)
+
+    // The chart is lazy-loaded; allow time for the Recharts chunk to import.
+    expect(await screen.findByRole('figure', {}, { timeout: 5000 })).toHaveAccessibleName(/2 days with entries/)
+  })
 })
