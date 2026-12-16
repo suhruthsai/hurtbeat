@@ -1,0 +1,42 @@
+# Demo video outline (about 6–8 minutes)
+
+Before recording: `python -m scripts.seed --reset`, start the backend and frontend, and open
+http://localhost:5173 and http://127.0.0.1:8000/docs in two tabs.
+
+## 1. What it is (30 s)
+- HealthTrack: patients log symptoms with a 1–10 severity; clinicians get a clean timeline and a 30-day trend.
+- Stack: FastAPI + SQLAlchemy + SQLite, React + TypeScript + Recharts. About 100 automated tests.
+
+## 2. Product walkthrough (1.5 min)
+1. The chart shows the seeded migraine pattern: worsening, then improving after treatment started.
+   Point out the summary row (30-day average, peak, adherence).
+2. Log a symptom: description, severity scale (mild/moderate/severe bands with anchor text), "Just now".
+   Save. The row appears **at the bottom** of the table, highlighted, and the chart updates.
+3. Submit with an empty description and no severity → inline messages, nothing sent.
+4. Stop the backend (Ctrl+C) and submit → error alert, input kept, "Try again".
+   Restart the backend → Try again → saved.
+5. Back-date an entry with "Earlier" → it lands in its chronological position, not at the end.
+
+## 3. Architecture (1.5 min) — show the README diagram
+- Layered backend: routes (thin) → schemas (validation) → repository (only SQL) → model.
+  Trends are pure functions. Errors use one envelope.
+- Frontend: `api/client.ts` classifies failures → `usePatientData` hook manages state → presentational components.
+- Why the trend is computed on the server: timezone-correct day boundaries, one source of truth.
+
+## 4. Code walkthrough (2–3 min)
+1. `backend/app/schemas.py`: `SymptomCreate`: StrictInt severity, blank-description check, future-timestamp check.
+   Then in `/docs`, POST `severity: 11` and `description: "  "` → 422 with both field messages.
+2. `backend/app/models.py` + `database.py`: CHECK/UNIQUE constraints; the `UTCDateTime` type and why
+   (SQLite drops timezones, and sorting must be chronological).
+3. `backend/app/repository.py`: `list_for_patient` orders by timestamp, then id.
+4. `backend/app/trends.py`: window in the patient's timezone; empty days are `None`, not 0.
+5. `frontend/src/api/client.ts`: timeout via AbortController, mapping to error kinds, never showing 5xx text.
+6. `frontend/src/components/SymptomForm.tsx`: clears only after success; retry; double-submit guard.
+
+## 5. Testing (45 s)
+- Run `pytest` and `npm test`. Highlight: the 5-unique-timestamp test, the ordering test with mixed
+  offsets, the parametrised invalid-input table, and the frontend network-failure + retry test.
+
+## 6. Trade-offs and next steps (45 s)
+- SQLite/create_all vs Postgres/Alembic; Python vs SQL aggregation; patient ID as an auth stand-in.
+- Next: authentication with patient-scoped queries, pagination, edit/delete with audit, clinician view, FHIR export.

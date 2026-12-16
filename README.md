@@ -1,0 +1,235 @@
+# HealthTrack — Patient Symptom Tracker
+
+A web application where patients log symptoms with a 1–10 severity score, review them in a
+chronological table, and see a 30-day severity trend they can share with their clinician.
+
+**Stack:** FastAPI · SQLAlchemy 2 · SQLite · Pydantic v2 (backend) — React 19 · TypeScript · Vite · Recharts (frontend)
+**Tests:** 66 backend (pytest) + 38 frontend (Vitest + Testing Library)
+
+---
+
+## Quick start
+
+Prerequisites: **Python 3.11+** and **Node.js 20+**.
+
+### 1. Backend (http://127.0.0.1:8000)
+
+```bash
+cd backend
+python -m venv .venv
+# Windows: .venv\Scripts\activate      macOS/Linux: source .venv/bin/activate
+pip install -r requirements-dev.txt
+python -m scripts.seed --reset          # optional: ~6 weeks of demo data for patient-001
+uvicorn app.main:app --reload --port 8000
+```
+
+Interactive API docs: http://127.0.0.1:8000/docs
+
+### 2. Frontend (http://localhost:5173)
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Vite proxies `/api/*` to the backend, so open http://localhost:5173 and you are ready.
+
+### 3. Tests and checks
+
+```bash
+cd backend  && pytest                      # 66 tests
+cd frontend && npm test                    # 38 tests
+cd frontend && npm run typecheck && npm run lint && npm run build
+```
+
+### Configuration (optional)
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `HEALTHTRACK_DATABASE_URL` | `sqlite:///./healthtrack.db` | SQLAlchemy database URL |
+| `HEALTHTRACK_CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Allowed origins if the frontend is served elsewhere |
+| `VITE_API_BASE_URL` (frontend) | *(empty → same origin)* | API base URL for a separately hosted backend |
+
+There are no secrets in this project; `.env` files are git-ignored and `backend/.env.example` documents the keys.
+
+---
+
+## Requirements coverage
+
+| # | Requirement | Where | Verified by |
+|---|---|---|---|
+| 1 | Data model: patient ID, description, severity 1–10, timestamp | [`backend/app/models.py`](backend/app/models.py) | `test_stores_and_retrieves_five_logs_with_unique_timestamps` |
+| 2 | Submit endpoint with validation (non-empty description, severity 1–10) | `POST /api/symptoms` — [`schemas.py`](backend/app/schemas.py), [`api/symptoms.py`](backend/app/api/symptoms.py) | `test_create_symptom.py` (28 cases) |
+| 3 | Retrieve a patient's logs sorted ascending by timestamp | `GET /api/patients/{id}/symptoms` — [`repository.py`](backend/app/repository.py) | `test_list_symptoms.py` |
+| 4 | Front-end form + table, latest entries at the bottom | [`SymptomForm.tsx`](frontend/src/components/SymptomForm.tsx), [`SymptomTable.tsx`](frontend/src/components/SymptomTable.tsx) | `App.test.tsx`, `SymptomTable.test.tsx` |
+| 5 | Front-end error handling for network / server failures | [`api/client.ts`](frontend/src/api/client.ts), `SymptomForm.tsx` | `client.test.ts`, `SymptomForm.test.tsx` |
+| 6 | Line chart of average severity over the last 30 days | `GET /api/patients/{id}/symptoms/trend` — [`trends.py`](backend/app/trends.py), [`SeverityTrendChart.tsx`](frontend/src/components/SeverityTrendChart.tsx) | `test_trends.py`, `chart.test.ts` |
+
+---
+
+## Architecture
+
+```
+┌────────────────────────── Browser (React + TS) ──────────────────────────┐
+│  App ─ PatientSwitcher                                                    │
+│   ├─ SymptomForm ── SeverityScale          (input, client validation)     │
+│   ├─ TrendSummary + SeverityTrendChart     (lazy-loaded Recharts)         │
+│   └─ SymptomTable                          (oldest → newest)              │
+│        ▲                                                                  │
+│  usePatientData hook  (loading/error state, cancellation, local insert)   │
+│        ▲                                                                  │
+│  api/symptoms.ts → api/client.ts   (fetch + timeout + typed ApiError)     │
+└────────────────────────────────┬──────────────────────────────────────────┘
+                                 │ JSON over HTTP  (/api, proxied by Vite in dev)
+┌────────────────────────────────▼───────── FastAPI ────────────────────────┐
+│  api/symptoms.py   routes: thin — validate, delegate, shape response      │
+│  schemas.py        Pydantic contracts + all input validation              │
+│  errors.py         one error envelope for 404/409/422/500                 │
+│  trends.py         pure functions: 30-day window, daily averages          │
+│  repository.py     the only module that writes SQL                        │
+│  models.py         SymptomLog + DB constraints   database.py  UTCDateTime │
+└────────────────────────────────┬──────────────────────────────────────────┘
+                                 ▼
+                          SQLite (symptom_logs)
+```
+
+### API
+
+| Method | Path | Success | Errors |
+|---|---|---|---|
+| `POST` | `/api/symptoms` | `201 {"message": "Symptom logged successfully.", "data": {...}}` | `422` invalid input, `409` duplicate timestamp, `500` |
+| `GET` | `/api/patients/{patient_id}/symptoms` | `200 {"patient_id", "count", "data": [...]}` (ascending) | `422` invalid ID |
+| `GET` | `/api/patients/{patient_id}/symptoms/trend?days=30&tz=Asia/Kolkata` | `200 {"points": [{"date", "average_severity", "entry_count"}], "overall_average", ...}` | `422` bad `days`/`tz` |
+| `GET` | `/api/health` | `200 {"status": "ok"}` | |
+
+Every error has the same shape, so the UI can place messages next to the right field:
+
+```json
+{
+  "error": {
+    "code": "validation_error",
+    "message": "Some of the information provided is not valid.",
+    "details": [
+      { "field": "description", "message": "Description must not be empty." },
+      { "field": "severity", "message": "Severity must be between 1 and 10." }
+    ]
+  }
+}
+```
+
+Try it:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/symptoms -H "Content-Type: application/json" \
+  -d '{"patient_id": "patient-001", "description": "Dull headache", "severity": 4}'
+curl http://127.0.0.1:8000/api/patients/patient-001/symptoms
+```
+
+### Data model
+
+| Column | Type | Rules |
+|---|---|---|
+| `id` | integer PK | |
+| `patient_id` | varchar(64) | `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$` |
+| `description` | varchar(500) | trimmed, non-blank (`CHECK length(trim(description)) > 0`) |
+| `severity` | integer | `CHECK severity BETWEEN 1 AND 10` |
+| `timestamp` | datetime (UTC) | when the symptom occurred; defaults to now; `UNIQUE (patient_id, timestamp)` |
+| `created_at` | datetime (UTC) | when the row was written (audit) |
+
+---
+
+## Key decisions and trade-offs
+
+**Validation at the edge, constraints in the database.** Pydantic validates every request and
+returns patient-readable messages. The same invariants are repeated as SQL `CHECK` constraints,
+so a future script or service that bypasses the API still cannot store severity 11 or a blank
+description. The cost is two places to update if a rule changes; the benefit is that bad data
+cannot get into a medical record.
+
+**Strict types for severity.** `StrictInt` rejects `5.5`, `"5"` and `true`. A lenient parser would
+silently turn `5.9` into `5` or `true` into `1`, and the record would no longer be what the patient entered.
+
+**Timestamps are always timezone-aware UTC.** SQLite drops timezone info, so a custom `UTCDateTime`
+column type refuses naive datetimes and always returns aware UTC. All stored values share one
+format, so `ORDER BY timestamp` is a correct chronological sort (tested with mixed offsets).
+Timestamps more than 5 minutes in the future are rejected; back-dating is allowed, because
+patients often log symptoms after the fact.
+
+**`UNIQUE (patient_id, timestamp)`.** The brief requires unique timestamps per patient. The
+constraint guarantees it, returns a clear `409` instead of a silent duplicate (e.g. a double-tapped
+submit), and is also the composite index behind the main query.
+
+**Trend computed on the server, bucketed in the patient's timezone.** "Average severity per day"
+depends on where the day boundary falls. A symptom at 23:30 in India is that evening, not the next
+UTC day. The client sends its IANA timezone and the server groups by local date. The logic is in
+pure functions (`trends.py`) so it can be unit-tested without a database or a clock. Averaging is
+done in Python rather than SQL `GROUP BY` because per-timezone date bucketing is awkward and
+non-portable in SQLite. 30 days of one patient's data is tiny, so this costs nothing in practice.
+
+**Empty days are `null`, never `0`.** Zero would read as "symptom-free", which the data does not
+show. The chart joins logged days and puts a dot only on real measurements. The overall average
+is weighted by entry, not a mean of daily means, and values are rounded to one decimal because
+self-reported 1–10 scores aren't more precise than that.
+
+**One error envelope + typed client errors.** The backend never leaks internals (500s are logged
+and replaced by a generic message). The frontend's `request()` turns every failure into an
+`ApiError` with a `kind` (`network`, `timeout`, `server`, `validation`, `conflict`). The UI only
+decides *how to show it*: field errors inline, a "Try again" button only for transient failures.
+
+**No data loss on failure.** The form clears only after the server confirms the save. On a network
+or server error the patient's text and severity stay in place, and the submit button is disabled
+while a request is in flight, so a double click cannot create a duplicate.
+
+**Race-free data loading.** `usePatientData` tags each response with the request key it answers,
+and "loading" is derived during render. A slow response for patient A therefore cannot appear while
+patient B is selected, and requests are aborted when the patient changes.
+
+**Severity scale follows clinical convention.** The 1–10 input uses the Numeric Rating Scale bands
+(mild 1–3, moderate 4–6, severe 7–10) with a short description for each score, so a "6" means the
+same thing from one day to the next. It is built from native radio inputs, so keyboard and
+screen-reader behaviour come from the browser.
+
+**SQLite + `create_all` instead of Postgres + Alembic.** Zero setup for reviewers. The database URL
+is configurable and nothing is SQLite-specific apart from the connection flag, so moving to
+Postgres plus migrations is the natural next step once the schema starts changing.
+
+### Out of scope (per the brief) and next steps
+
+- **Authentication / authorisation.** The patient ID is chosen in the header as a stand-in. In
+  production the ID would come from the authenticated session, never from the request body, and
+  every query would be scoped to it.
+- Pagination for very long histories (`limit`/cursor on the list endpoint).
+- Editing and deleting entries, with an audit trail.
+- Alembic migrations, Postgres, and encryption at rest for health data (HIPAA/GDPR).
+- A clinician view across patients, and export (PDF/FHIR) for appointments.
+
+---
+
+## Project structure
+
+```
+backend/
+  app/
+    main.py           ASGI entry point
+    factory.py        create_app(): wiring, CORS, handlers, routes
+    config.py         environment settings
+    database.py       engine, session factory, UTCDateTime type
+    models.py         SymptomLog ORM model + constraints
+    schemas.py        request/response models and validation
+    repository.py     data access (all SQL lives here)
+    trends.py         pure trend calculations
+    errors.py         error envelope + exception handlers
+    dependencies.py   DI: session, repository, clock
+    api/symptoms.py   HTTP routes
+  scripts/seed.py     deterministic demo data
+  tests/              pytest suite (isolated DB + frozen clock per test)
+frontend/
+  src/
+    api/              fetch client, error classification, endpoints
+    hooks/            usePatientData
+    components/       form, severity scale, table, chart, summary, alerts
+    lib/              validation, severity bands, formatting, helpers
+    App.tsx           page layout
+docs/DEMO_SCRIPT.md   outline for the demo video
+```
