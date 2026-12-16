@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -13,15 +16,21 @@ from app.errors import register_error_handlers
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
+    engine = create_db_engine(settings.database_url)
+    init_db(engine)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        yield
+        engine.dispose()  # close pooled connections on shutdown
 
     app = FastAPI(
+        lifespan=lifespan,
         title="Hurtbeat API",
         version="0.1.0",
         description="Log patient-reported symptoms and summarise severity trends for clinicians.",
     )
 
-    engine = create_db_engine(settings.database_url)
-    init_db(engine)
     app.state.engine = engine
     app.state.session_factory = create_session_factory(engine)
 

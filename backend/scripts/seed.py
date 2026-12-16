@@ -48,9 +48,9 @@ def _severity_for(day: int, rng: random.Random) -> int:
     return max(1, min(10, round(base + rng.uniform(-1.2, 1.2))))
 
 
-def seed(reset: bool) -> int:
-    settings = load_settings()
-    engine = create_db_engine(settings.database_url)
+def seed(reset: bool, database_url: str | None = None) -> int:
+    """Insert demo logs and return how many were created."""
+    engine = create_db_engine(database_url or load_settings().database_url)
     init_db(engine)
     session = create_session_factory(engine)()
     rng = random.Random(42)
@@ -80,6 +80,7 @@ def seed(reset: bool) -> int:
         return created
     finally:
         session.close()
+        engine.dispose()
 
 
 def main() -> None:

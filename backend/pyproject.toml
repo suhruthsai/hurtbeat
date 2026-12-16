@@ -7,4 +7,17 @@ requires-python = ">=3.11"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
-filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
+filterwarnings = [
+    "error::ResourceWarning",
+    "ignore:Using `httpx` with `starlette.testclient`",
+]
+
+[tool.coverage.run]
+source = ["app", "scripts"]
+branch = true
+omit = ["app/main.py"]  # 3-line ASGI entry point, exercised by running the server
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 95

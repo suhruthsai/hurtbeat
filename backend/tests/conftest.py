@@ -20,10 +20,11 @@ FROZEN_NOW = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc)
 
 
 @pytest.fixture
-def app(tmp_path: Path) -> FastAPI:
+def app(tmp_path: Path) -> Iterator[FastAPI]:
     application = create_app(Settings(database_url=f"sqlite:///{tmp_path / 'test.db'}"))
     application.dependency_overrides[get_clock] = lambda: FROZEN_NOW
-    return application
+    yield application
+    application.state.engine.dispose()
 
 
 @pytest.fixture
