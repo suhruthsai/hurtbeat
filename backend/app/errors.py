@@ -20,7 +20,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.repository import DuplicateSymptomError
 from app.schemas import ErrorBody, ErrorDetail, ErrorResponse
 
-logger = logging.getLogger("healthtrack")
+logger = logging.getLogger("symptra")
 
 # Friendlier wording for pydantic's built-in (non-custom) error types.
 _FRIENDLY_MESSAGES: dict[str, str] = {

@@ -1,7 +1,7 @@
 [project]
-name = "healthtrack-backend"
+name = "symptra-backend"
 version = "0.1.0"
-description = "HealthTrack patient symptom tracker API"
+description = "Symptra patient symptom tracker API"
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]

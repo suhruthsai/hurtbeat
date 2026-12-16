@@ -51,7 +51,7 @@ describe('SymptomForm', () => {
     await user.click(save)
 
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent(/couldn.t reach healthtrack/i)
+    expect(alert).toHaveTextContent(/couldn.t reach symptra/i)
     expect(description).toHaveValue('Nausea') // nothing lost
     expect(screen.getByRole('radio', { name: /^6 —/ })).toBeChecked()
 

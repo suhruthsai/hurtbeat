@@ -1,4 +1,6 @@
-# HealthTrack — Patient Symptom Tracker
+# Symptra — Patient Symptom Tracker
+
+> Built for the **HealthTrack — Patient Symptom Tracker** build-round brief. Symptra is the product name.
 
 A web application where patients log symptoms with a 1–10 severity score, review them in a
 chronological table, and see a 30-day severity trend they can share with their clinician.
@@ -47,8 +49,8 @@ cd frontend && npm run typecheck && npm run lint && npm run build
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `HEALTHTRACK_DATABASE_URL` | `sqlite:///./healthtrack.db` | SQLAlchemy database URL |
-| `HEALTHTRACK_CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Allowed origins if the frontend is served elsewhere |
+| `SYMPTRA_DATABASE_URL` | `sqlite:///./symptra.db` | SQLAlchemy database URL |
+| `SYMPTRA_CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Allowed origins if the frontend is served elsewhere |
 | `VITE_API_BASE_URL` (frontend) | *(empty → same origin)* | API base URL for a separately hosted backend |
 
 There are no secrets in this project; `.env` files are git-ignored and `backend/.env.example` documents the keys.

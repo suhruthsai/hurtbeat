@@ -12,7 +12,7 @@ import type { NewSymptom } from './types'
 // Recharts is the largest dependency; load it only once there is a chart to draw.
 const SeverityTrendChart = lazy(() => import('./components/SeverityTrendChart'))
 
-const STORAGE_KEY = 'healthtrack.patientId'
+const STORAGE_KEY = 'symptra.patientId'
 
 function initialPatientId(): string {
   try {
@@ -57,12 +57,12 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="topbar__inner">
-          <a className="brand" href="/" aria-label="HealthTrack home">
+          <a className="brand" href="/" aria-label="Symptra home">
             <svg className="brand__mark" viewBox="0 0 32 32" aria-hidden="true">
               <rect width="32" height="32" rx="6" />
               <path d="M6 19h5l3-8 4 12 3-7h5" />
             </svg>
-            <span className="brand__name">HealthTrack</span>
+            <span className="brand__name">Symptra</span>
           </a>
           <PatientSwitcher key={patientId} patientId={patientId} onChange={changePatient} />
         </div>
@@ -136,7 +136,7 @@ export default function App() {
 
       <footer className="footer">
         <p>
-          HealthTrack records what you report; it does not diagnose. If you have chest pain, difficulty breathing,
+          Symptra records what you report; it does not diagnose. If you have chest pain, difficulty breathing,
           sudden weakness or another emergency, call your local emergency number.
         </p>
       </footer>
