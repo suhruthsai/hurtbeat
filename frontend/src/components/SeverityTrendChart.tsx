@@ -20,9 +20,9 @@ const COLORS = {
   line: '#0d5c63',
   grid: '#e7eaee',
   axis: '#6b7380',
-  mild: 'rgba(47, 125, 79, 0.06)',
-  moderate: 'rgba(168, 106, 7, 0.06)',
-  severe: 'rgba(180, 35, 24, 0.06)',
+  mild: 'rgba(47, 125, 79, 0.07)',
+  moderate: 'rgba(168, 106, 7, 0.07)',
+  severe: 'rgba(180, 35, 24, 0.07)',
 }
 
 function TrendTooltip({ active, payload }: TooltipContentProps<ValueType, NameType>) {
@@ -99,7 +99,7 @@ export default function SeverityTrendChart({ points }: { points: TrendPoint[] })
         <span className="legend-swatch legend-swatch--mild" /> Mild 1–3
         <span className="legend-swatch legend-swatch--moderate" /> Moderate 4–6
         <span className="legend-swatch legend-swatch--severe" /> Severe 7–10
-        <span className="trend-chart__note">Gaps = days with nothing logged</span>
+        <span className="trend-chart__note">Dots mark days with entries; unlogged days are skipped, not counted as 0</span>
       </figcaption>
     </figure>
   )
