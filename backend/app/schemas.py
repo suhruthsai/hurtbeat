@@ -1,0 +1,138 @@
+"""Request and response contracts for the public API.
+
+All validation of user input happens here, at the edge, so the service and
+repository layers can assume they are working with clean data. Error messages
+are written for patients, not developers, because the frontend shows them.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta, timezone
+from typing import Annotated
+
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    StringConstraints,
+    field_validator,
+)
+
+from app.models import DESCRIPTION_MAX_LENGTH, PATIENT_ID_MAX_LENGTH, SEVERITY_MAX, SEVERITY_MIN
+
+# Letters, digits, '-' and '_'; must start with a letter or digit. Restricting
+# the alphabet keeps IDs safe to place in URLs and log lines.
+PATIENT_ID_PATTERN = rf"^[A-Za-z0-9][A-Za-z0-9_-]{{0,{PATIENT_ID_MAX_LENGTH - 1}}}$"
+
+# Small allowance for clocks on the patient's device running slightly ahead.
+FUTURE_TOLERANCE = timedelta(minutes=5)
+
+PatientId = Annotated[str, StringConstraints(pattern=PATIENT_ID_PATTERN)]
+
+
+class SymptomCreate(BaseModel):
+    """Payload for logging a new symptom."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "examples": [
+                {
+                    "patient_id": "patient-001",
+                    "description": "Throbbing headache behind the eyes",
+                    "severity": 6,
+                    "timestamp": "2026-12-16T08:30:00Z",
+                }
+            ]
+        },
+    )
+
+    patient_id: PatientId
+    description: str
+    # StrictInt rejects 5.5, "5" and true: a severity score is a whole number.
+    severity: StrictInt
+    timestamp: AwareDatetime | None = Field(
+        default=None,
+        description="When the symptom occurred (ISO 8601 with timezone). Defaults to now.",
+    )
+
+    @field_validator("description")
+    @classmethod
+    def _description_is_meaningful(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Description must not be empty.")
+        if len(cleaned) > DESCRIPTION_MAX_LENGTH:
+            raise ValueError(f"Description must be at most {DESCRIPTION_MAX_LENGTH} characters.")
+        return cleaned
+
+    @field_validator("severity")
+    @classmethod
+    def _severity_in_range(cls, value: int) -> int:
+        if not SEVERITY_MIN <= value <= SEVERITY_MAX:
+            raise ValueError(f"Severity must be between {SEVERITY_MIN} and {SEVERITY_MAX}.")
+        return value
+
+    @field_validator("timestamp")
+    @classmethod
+    def _timestamp_not_in_future(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value > datetime.now(timezone.utc) + FUTURE_TOLERANCE:
+            raise ValueError("Timestamp cannot be in the future.")
+        return value.astimezone(timezone.utc)
+
+
+class SymptomRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    patient_id: str
+    description: str
+    severity: int
+    timestamp: datetime
+
+
+class SymptomCreatedResponse(BaseModel):
+    message: str
+    data: SymptomRead
+
+
+class SymptomListResponse(BaseModel):
+    patient_id: str
+    count: int
+    data: list[SymptomRead]
+
+
+class TrendPoint(BaseModel):
+    date: date
+    average_severity: float | None = Field(description="Mean severity that day; null when nothing was logged.")
+    entry_count: int
+
+
+class SeverityTrendResponse(BaseModel):
+    patient_id: str
+    timezone: str
+    days: int
+    start_date: date
+    end_date: date
+    overall_average: float | None
+    total_entries: int
+    points: list[TrendPoint]
+
+
+class ErrorDetail(BaseModel):
+    field: str | None = None
+    message: str
+
+
+class ErrorBody(BaseModel):
+    code: str
+    message: str
+    details: list[ErrorDetail] = []
+
+
+class ErrorResponse(BaseModel):
+    error: ErrorBody
