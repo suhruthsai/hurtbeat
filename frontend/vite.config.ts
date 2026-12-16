@@ -10,7 +10,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': { target: 'http://127.0.0.1:8000', changeOrigin: true },
+      // Overridable so the end-to-end suite can run against its own backend.
+      '/api': { target: process.env.HURTBEAT_API_PROXY ?? 'http://127.0.0.1:8000', changeOrigin: true },
     },
   },
   test: {
