@@ -1,5 +1,7 @@
 # Hurtbeat — Patient Symptom Tracker
 
+[![CI](https://github.com/suhruthsai/hurtbeat/actions/workflows/ci.yml/badge.svg)](https://github.com/suhruthsai/hurtbeat/actions/workflows/ci.yml)
+
 > Built for the **HealthTrack — Patient Symptom Tracker** build-round brief. Hurtbeat is the product name.
 
 A web application where patients log symptoms with a 1–10 severity score, review them in a
