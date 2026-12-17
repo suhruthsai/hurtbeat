@@ -22,6 +22,18 @@
   --severe: #b42318;
   --severe-soft: #fcebe9;
 
+  --surface-2: #fafbfc;
+  --on-accent: #ffffff;
+  --on-severity: #ffffff;
+  --mild-line: #c5e0cf;
+  --moderate-line: #ecd6a8;
+  --severe-line: #f1c4bf;
+  --accent-line: #c5dadc;
+  --shadow: 0 2px 8px rgba(22, 25, 29, 0.08);
+  --skeleton-a: #eef0f2;
+  --skeleton-b: #f6f7f8;
+  --chart-band-opacity: 0.07;
+
   --radius: 6px;
   --radius-sm: 4px;
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -31,8 +43,50 @@
   font-family: var(--font);
   font-size: 15px;
   line-height: 1.5;
+  color-scheme: light;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+/* Low-light theme: built for migraine / light sensitivity, not just inverted.
+   Warm off-white text (no pure white), no pure black, desaturated severity
+   colours; every pairing still meets WCAG AA 4.5:1. Screen only: printed
+   reports always use the light palette. */
+@media screen {
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --ink: #e6e2da;
+    --ink-2: #c4bfb6;
+    --ink-3: #a29d94;
+    --line: #2d3137;
+    --line-strong: #444a52;
+    --bg: #131518;
+    --surface: #1b1e22;
+    --surface-2: #202429;
+
+    --accent: #6cbcbc;
+    --accent-hover: #86caca;
+    --accent-soft: #1c3133;
+    --accent-line: #2f5052;
+    --on-accent: #0e1b1b;
+    --focus: #8ab4f8;
+
+    --mild: #7cc496;
+    --mild-soft: #1b2b21;
+    --mild-line: #2d4a37;
+    --moderate: #d9a650;
+    --moderate-soft: #2f2618;
+    --moderate-line: #57452a;
+    --severe: #ec8a7f;
+    --severe-soft: #352020;
+    --severe-line: #5c3330;
+    --on-severity: #131518;
+
+    --shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+    --skeleton-a: #23272c;
+    --skeleton-b: #2b3036;
+    --chart-band-opacity: 0.1;
+  }
 }
 
 *,
@@ -105,7 +159,7 @@ button, input, textarea {
 
 .brand__mark path {
   fill: none;
-  stroke: #fff;
+  stroke: var(--on-accent);
   stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -135,6 +189,34 @@ button, input, textarea {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.theme-toggle:hover {
+  background: var(--surface-2);
+}
+
+.theme-toggle[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.theme-toggle svg {
+  width: 15px;
+  height: 15px;
 }
 
 .patient-switcher {
@@ -366,17 +448,17 @@ button, input, textarea {
 
 .severity-scale__option--mild:has(input:checked) {
   background: var(--mild);
-  color: #fff;
+  color: var(--on-severity);
 }
 
 .severity-scale__option--moderate:has(input:checked) {
   background: var(--moderate);
-  color: #fff;
+  color: var(--on-severity);
 }
 
 .severity-scale__option--severe:has(input:checked) {
   background: var(--severe);
-  color: #fff;
+  color: var(--on-severity);
 }
 
 .severity-scale__ends {
@@ -458,7 +540,7 @@ fieldset:disabled .severity-scale__option {
 
 .button--primary {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .button--primary:hover:not(:disabled) {
@@ -500,19 +582,19 @@ fieldset:disabled .severity-scale__option {
 
 .alert--error {
   background: var(--severe-soft);
-  border-color: #f1c4bf;
+  border-color: var(--severe-line);
   border-left-color: var(--severe);
 }
 
 .alert--success {
   background: var(--mild-soft);
-  border-color: #c5e0cf;
+  border-color: var(--mild-line);
   border-left-color: var(--mild);
 }
 
 .alert--info {
   background: var(--accent-soft);
-  border-color: #c5dadc;
+  border-color: var(--accent-line);
   border-left-color: var(--accent);
 }
 
@@ -527,7 +609,7 @@ fieldset:disabled .severity-scale__option {
 
 .alert--warning {
   background: var(--moderate-soft);
-  border-color: #ecd6a8;
+  border-color: var(--moderate-line);
   border-left-color: var(--moderate);
 }
 
@@ -758,7 +840,7 @@ button.rhythm__day:not(:disabled):hover .rhythm__bar {
   border-radius: var(--radius-sm);
   padding: 8px 10px;
   font-size: 13px;
-  box-shadow: 0 2px 8px rgba(22, 25, 29, 0.08);
+  box-shadow: var(--shadow);
 }
 
 .chart-tooltip__date {
@@ -789,7 +871,7 @@ button.rhythm__day:not(:disabled):hover .rhythm__bar {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: #fafbfc;
+  background: var(--surface-2);
   text-align: left;
   font-size: 12px;
   font-weight: 600;
@@ -811,7 +893,7 @@ button.rhythm__day:not(:disabled):hover .rhythm__bar {
 }
 
 .log-table tbody tr:hover {
-  background: #fafbfc;
+  background: var(--surface-2);
 }
 
 .log-table__date,
@@ -866,7 +948,7 @@ th.log-table__severity {
   min-width: 22px;
   height: 22px;
   border-radius: 999px;
-  color: #fff;
+  color: var(--on-severity);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
@@ -970,7 +1052,7 @@ th.log-table__severity {
 
 .skeleton {
   border-radius: var(--radius-sm);
-  background: linear-gradient(90deg, #eef0f2 25%, #f6f7f8 50%, #eef0f2 75%);
+  background: linear-gradient(90deg, var(--skeleton-a) 25%, var(--skeleton-b) 50%, var(--skeleton-a) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.4s infinite linear;
 }

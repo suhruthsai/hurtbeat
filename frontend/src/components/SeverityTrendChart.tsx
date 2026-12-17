@@ -11,18 +11,30 @@ import {
 } from 'recharts'
 import type { NameType, ValueType } from 'recharts/types/component/DefaultTooltipContent'
 
+import { useCurrentTheme } from '../hooks/useTheme'
 import { toChartData, type ChartDatum } from '../lib/chart'
 import { formatLongDay } from '../lib/format'
 import { BAND_LABEL, severityBand } from '../lib/severity'
 import type { TrendPoint } from '../types'
 
-const COLORS = {
-  line: '#0d5c63',
-  grid: '#e7eaee',
-  axis: '#5c6470',
-  mild: 'rgba(47, 125, 79, 0.07)',
-  moderate: 'rgba(168, 106, 7, 0.07)',
-  severe: 'rgba(180, 35, 24, 0.07)',
+/**
+ * SVG presentation attributes can't use CSS variables, so read the current
+ * theme's values once per render. The theme context makes the chart re-render
+ * when the user switches theme.
+ */
+function chartColors() {
+  const css = getComputedStyle(document.documentElement)
+  const read = (name: string) => css.getPropertyValue(name).trim()
+  const bandOpacity = Number(read('--chart-band-opacity')) || 0.07
+  return {
+    line: read('--accent') || '#0d5c63',
+    grid: read('--line') || '#e3e6ea',
+    axis: read('--ink-3') || '#5c6470',
+    mild: read('--mild') || '#2f7d4f',
+    moderate: read('--moderate') || '#9a6206',
+    severe: read('--severe') || '#b42318',
+    bandOpacity,
+  }
 }
 
 function TrendTooltip({ active, payload }: TooltipContentProps<ValueType, NameType>) {
@@ -52,6 +64,8 @@ function TrendTooltip({ active, payload }: TooltipContentProps<ValueType, NameTy
  * it is visible which values are real measurements.
  */
 export default function SeverityTrendChart({ points }: { points: TrendPoint[] }) {
+  useCurrentTheme() // subscribe: re-read colours when the theme changes
+  const COLORS = chartColors()
   const data = toChartData(points)
   const logged = data.filter((d) => d.average !== null)
   const summary = logged.length
@@ -62,9 +76,9 @@ export default function SeverityTrendChart({ points }: { points: TrendPoint[] })
     <figure className="trend-chart" aria-label={summary}>
       <ResponsiveContainer width="100%" height={260}>
         <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: -18 }}>
-          <ReferenceArea y1={0} y2={3.5} fill={COLORS.mild} ifOverflow="hidden" />
-          <ReferenceArea y1={3.5} y2={6.5} fill={COLORS.moderate} ifOverflow="hidden" />
-          <ReferenceArea y1={6.5} y2={10} fill={COLORS.severe} ifOverflow="hidden" />
+          <ReferenceArea y1={0} y2={3.5} fill={COLORS.mild} fillOpacity={COLORS.bandOpacity} ifOverflow="hidden" />
+          <ReferenceArea y1={3.5} y2={6.5} fill={COLORS.moderate} fillOpacity={COLORS.bandOpacity} ifOverflow="hidden" />
+          <ReferenceArea y1={6.5} y2={10} fill={COLORS.severe} fillOpacity={COLORS.bandOpacity} ifOverflow="hidden" />
           <CartesianGrid stroke={COLORS.grid} vertical={false} />
           <XAxis
             dataKey="label"

@@ -59,3 +59,31 @@ test.describe('accessibility on a phone', () => {
     await expectNoViolations(page)
   })
 })
+
+test.describe('accessibility in low-light mode', () => {
+  test.use({ colorScheme: 'dark' })
+
+  test('dashboard with data and alerts', async ({ page }) => {
+    await openPatient(page, uniquePatientId())
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await logSymptom(page, 'Chest pain when climbing stairs', 8)
+    await logSymptom(page, 'Mild headache', 2)
+    await expect(page.getByRole('figure')).toBeVisible()
+    await expectNoViolations(page)
+  })
+
+  test('doctor report', async ({ page }) => {
+    await openPatient(page, uniquePatientId())
+    await logSymptom(page, 'Dizziness when standing', 9)
+    await page.getByRole('button', { name: 'Doctor report' }).click()
+    await expect(page.getByRole('figure')).toBeVisible()
+    await expectNoViolations(page)
+  })
+
+  test('the theme is applied before first paint (no white flash)', async ({ page }) => {
+    // Inspect the document before any app script has run.
+    await page.route('**/src/main.tsx', (route) => route.abort())
+    await page.goto('/')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  })
+})

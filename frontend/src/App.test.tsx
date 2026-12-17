@@ -171,4 +171,17 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { name: 'Symptom summary for my appointment' })).toBeInTheDocument()
   })
+
+  it('toggles low-light mode from the header', async () => {
+    serve()
+    const user = userEvent.setup()
+    render(<App />)
+    const toggle = await screen.findByRole('button', { name: 'Low-light' })
+
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await user.click(toggle)
+
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(document.documentElement.dataset.theme).toBe('dark')
+  })
 })
