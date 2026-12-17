@@ -3,11 +3,14 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
-import { jsonResponse, makeLog, makeTrend } from './test/fixtures'
+import { jsonResponse, makeInsights, makeLog, makeTrend } from './test/fixtures'
 
 const fetchMock = vi.fn<typeof fetch>()
 vi.stubGlobal('fetch', fetchMock)
-afterEach(() => fetchMock.mockReset())
+afterEach(() => {
+  fetchMock.mockReset()
+  window.location.hash = ''
+})
 
 const existing = [
   makeLog({ id: 1, description: 'Morning headache', timestamp: '2026-12-01T08:00:00Z', severity: 4 }),
@@ -15,11 +18,12 @@ const existing = [
 ]
 
 /** Minimal fake of the backend routes the app uses. */
-function serve(handlers: { create?: () => Promise<Response> } = {}) {
+function serve(handlers: { create?: () => Promise<Response> } = {}, insights = makeInsights()) {
   fetchMock.mockImplementation(async (input, init) => {
     const url = String(input)
     if (init?.method === 'POST' && handlers.create) return handlers.create()
     if (url.includes('/symptoms/trend')) return jsonResponse(makeTrend())
+    if (url.includes('/insights')) return jsonResponse(insights)
     if (url.includes('/symptoms')) return jsonResponse({ patient_id: 'patient-001', count: 2, data: existing })
     return jsonResponse({}, 404)
   })
@@ -105,6 +109,7 @@ describe('App', () => {
   it('renders the trend chart when there is data to plot', async () => {
     fetchMock.mockImplementation(async (input) => {
       const url = String(input)
+      if (url.includes('/insights')) return jsonResponse(makeInsights())
       if (url.includes('/symptoms/trend')) {
         return jsonResponse(
           makeTrend({
@@ -122,6 +127,48 @@ describe('App', () => {
     render(<App />)
 
     // The chart is lazy-loaded; allow time for the Recharts chunk to import.
-    expect(await screen.findByRole('figure', {}, { timeout: 5000 })).toHaveAccessibleName(/2 days with entries/)
+    expect(await screen.findByRole('figure', {}, { timeout: 12_000 })).toHaveAccessibleName(/2 days with entries/)
+  })
+
+  it('shows insights and urgent alerts on the dashboard', async () => {
+    serve(
+      {},
+      makeInsights({
+        total_entries: 6,
+        days_logged: 5,
+        direction: { status: 'worsening', recent_average: 7, previous_average: 5, change_percent: 40 },
+        alerts: [{ level: 'urgent', code: 'red_flag_symptom', message: 'You recently described chest pain.' }],
+      }),
+    )
+    render(<App />)
+
+    expect(await screen.findByText('Severity is up 40%')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('You recently described chest pain.')
+  })
+
+  it('opens the doctor report and returns to the dashboard', async () => {
+    serve({}, makeInsights({ total_entries: 2, days_logged: 2, start_date: '2026-11-01' }))
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText('Morning headache')
+
+    await user.click(screen.getByRole('button', { name: 'Doctor report' }))
+
+    expect(await screen.findByRole('heading', { name: 'Symptom summary for my appointment' })).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/report')
+    expect(screen.getByRole('heading', { name: /full symptom log \(2 entries/i })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /back to dashboard/i }))
+
+    expect(await screen.findByRole('heading', { name: 'Log a symptom' })).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/')
+  })
+
+  it('opens straight into the report when the URL points at it', async () => {
+    window.location.hash = '#/report'
+    serve()
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Symptom summary for my appointment' })).toBeInTheDocument()
   })
 })

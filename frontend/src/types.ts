@@ -47,6 +47,33 @@ export interface SeverityTrend {
   points: TrendPoint[]
 }
 
+export type Direction = 'improving' | 'worsening' | 'stable' | 'insufficient_data'
+export type TimeOfDay = 'morning' | 'afternoon' | 'evening' | 'night'
+
+export interface Insights {
+  patient_id: string
+  timezone: string
+  days: number
+  start_date: string
+  end_date: string
+  total_entries: number
+  days_logged: number
+  average_severity: number | null
+  severe_count: number
+  direction: {
+    status: Direction
+    /** Mean severity of the last 14 days. */
+    recent_average: number | null
+    /** Mean severity of the 14 days before that. */
+    previous_average: number | null
+    change_percent: number | null
+  }
+  top_symptoms: { symptom: string; count: number; average_severity: number }[]
+  time_of_day: { period: TimeOfDay; average_severity: number; entry_count: number; overall_average: number } | null
+  severe_episodes: SymptomLog[]
+  alerts: { level: 'urgent' | 'warning'; code: string; message: string }[]
+}
+
 export interface ApiErrorEnvelope {
   error: {
     code: string

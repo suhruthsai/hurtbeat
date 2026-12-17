@@ -17,6 +17,20 @@ export const formatTime = (iso: string) => timeFormat.format(new Date(iso))
 export const formatDay = (day: string) => dayFormat.format(new Date(`${day}T00:00:00Z`))
 export const formatLongDay = (day: string) => longDayFormat.format(new Date(`${day}T00:00:00Z`))
 
+const dayWithYearFormat = new Intl.DateTimeFormat(undefined, {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+export const formatDayWithYear = (day: string) => dayWithYearFormat.format(new Date(`${day}T00:00:00Z`))
+
+const dateTimeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+export const formatDateTime = (date: Date) => dateTimeFormat.format(date)
+
+/** Calendar day ("YYYY-MM-DD") of an instant in the viewer's timezone. */
+export const localDateKey = (iso: string) => new Date(iso).toLocaleDateString('en-CA')
+
 export const formatScore = (value: number | null) => (value === null ? '—' : value.toFixed(1))
 
 /** Value for <input type="datetime-local"> in the viewer's local time. */

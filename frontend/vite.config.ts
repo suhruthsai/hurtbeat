@@ -22,6 +22,9 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     css: false,
     restoreMocks: true,
+    // Coverage instrumentation plus the lazily imported chart library make a
+    // few integration-style tests slow on CI runners; 5s is too tight.
+    testTimeout: 15_000,
     include: ['src/**/*.test.{ts,tsx}'],
     coverage: {
       provider: 'v8',

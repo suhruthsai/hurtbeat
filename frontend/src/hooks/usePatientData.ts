@@ -7,8 +7,9 @@
  *   set state from async callbacks.
  * - In-flight requests are aborted when the patient changes or on unmount.
  * - After a successful submit the new log is inserted locally (no full table
- *   reload) and only the trend is refetched, because the server owns the
- *   timezone-aware daily averaging. The old chart stays visible meanwhile.
+ *   reload) and only the summaries (trend + insights) are refetched, because
+ *   the server owns the timezone-aware calculations. The previous summaries
+ *   stay visible while they refresh.
  */
 import { useCallback, useEffect, useState } from 'react'
 
@@ -16,7 +17,7 @@ import { ApiError, MESSAGES } from '../api/client'
 import { symptomsApi } from '../api/symptoms'
 import { browserTimeZone } from '../lib/format'
 import { insertChronologically } from '../lib/logs'
-import type { NewSymptom, SeverityTrend, SymptomLog } from '../types'
+import type { Insights, NewSymptom, SeverityTrend, SymptomLog } from '../types'
 
 export type Resource<T> =
   | { status: 'loading' }
@@ -59,14 +60,22 @@ function useKeyedRequest<T>(
   }, [key])
 }
 
+/** Current result for `key`, or the same patient's last good result while refreshing. */
+function currentOrStale<T>(state: Keyed<T> | null, key: string, patientId: string): Resource<T> {
+  if (state?.key === key) return state.resource
+  if (state?.patientId === patientId && state.resource.status === 'success') return state.resource
+  return LOADING
+}
+
 export function usePatientData(patientId: string) {
   const [logsVersion, setLogsVersion] = useState(0)
-  const [trendVersion, setTrendVersion] = useState(0)
+  const [summaryVersion, setSummaryVersion] = useState(0)
   const [logsState, setLogsState] = useState<Keyed<SymptomLog[]> | null>(null)
   const [trendState, setTrendState] = useState<Keyed<SeverityTrend> | null>(null)
+  const [insightsState, setInsightsState] = useState<Keyed<Insights> | null>(null)
 
   const logsKey = `${patientId}#${logsVersion}`
-  const trendKey = `${patientId}#${trendVersion}`
+  const summaryKey = `${patientId}#${summaryVersion}`
 
   useKeyedRequest(
     logsKey,
@@ -75,19 +84,21 @@ export function usePatientData(patientId: string) {
     setLogsState,
   )
   useKeyedRequest(
-    trendKey,
+    summaryKey,
     patientId,
     (signal) => symptomsApi.trend(patientId, { days: TREND_DAYS, timeZone: browserTimeZone() }, signal),
     setTrendState,
   )
+  useKeyedRequest(
+    summaryKey,
+    patientId,
+    (signal) => symptomsApi.insights(patientId, { timeZone: browserTimeZone() }, signal),
+    setInsightsState,
+  )
 
   const logs: Resource<SymptomLog[]> = logsState?.key === logsKey ? logsState.resource : LOADING
-  const trend: Resource<SeverityTrend> =
-    trendState?.key === trendKey
-      ? trendState.resource
-      : trendState?.patientId === patientId && trendState.resource.status === 'success'
-        ? trendState.resource // refreshing: keep showing the current chart
-        : LOADING
+  const trend = currentOrStale(trendState, summaryKey, patientId)
+  const insights = currentOrStale(insightsState, summaryKey, patientId)
 
   const addSymptom = useCallback(async (entry: NewSymptom): Promise<SymptomLog> => {
     const { data: created } = await symptomsApi.create(entry)
@@ -96,14 +107,14 @@ export function usePatientData(patientId: string) {
         ? { ...previous, resource: { status: 'success', data: insertChronologically(previous.resource.data, created) } }
         : previous,
     )
-    setTrendVersion((v) => v + 1)
+    setSummaryVersion((v) => v + 1)
     return created
   }, [])
 
   const reload = useCallback(() => {
     setLogsVersion((v) => v + 1)
-    setTrendVersion((v) => v + 1)
+    setSummaryVersion((v) => v + 1)
   }, [])
 
-  return { logs, trend, addSymptom, reload }
+  return { logs, trend, insights, addSymptom, reload }
 }

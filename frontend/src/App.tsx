@@ -1,16 +1,18 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { Alert } from './components/Alert'
+import { DoctorReport } from './components/DoctorReport'
+import { InsightAlerts } from './components/InsightAlerts'
+import { InsightList } from './components/InsightList'
+import { LazyTrendChart } from './components/LazyTrendChart'
 import { PatientSwitcher } from './components/PatientSwitcher'
 import { SymptomForm } from './components/SymptomForm'
 import { SymptomTable } from './components/SymptomTable'
 import { TrendSummary } from './components/TrendSummary'
+import { useHashView } from './hooks/useHashView'
 import { TREND_DAYS, usePatientData } from './hooks/usePatientData'
 import { DEFAULT_PATIENT_ID, isValidPatientId } from './lib/patient'
 import type { NewSymptom } from './types'
-
-// Recharts is the largest dependency; load it only once there is a chart to draw.
-const SeverityTrendChart = lazy(() => import('./components/SeverityTrendChart'))
 
 const STORAGE_KEY = 'hurtbeat.patientId'
 
@@ -26,7 +28,8 @@ function initialPatientId(): string {
 export default function App() {
   const [patientId, setPatientId] = useState(initialPatientId)
   const [lastSavedId, setLastSavedId] = useState<number>()
-  const { logs, trend, addSymptom, reload } = usePatientData(patientId)
+  const [view, navigate] = useHashView()
+  const { logs, trend, insights, addSymptom, reload } = usePatientData(patientId)
 
   useEffect(() => {
     try {
@@ -55,9 +58,9 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
+      <header className="topbar no-print">
         <div className="topbar__inner">
-          <a className="brand" href="/" aria-label="Hurtbeat home">
+          <a className="brand" href="#/" aria-label="Hurtbeat home">
             <svg className="brand__mark" viewBox="0 0 32 32" aria-hidden="true">
               <rect width="32" height="32" rx="6" />
               <path d="M6 19h5l3-8 4 12 3-7h5" />
@@ -65,80 +68,117 @@ export default function App() {
             <span className="brand__name">Hurtbeat</span>
             <span className="brand__tagline">track the rhythm of how you feel</span>
           </a>
-          <PatientSwitcher key={patientId} patientId={patientId} onChange={changePatient} />
+          <div className="topbar__actions">
+            <PatientSwitcher key={patientId} patientId={patientId} onChange={changePatient} />
+            {view === 'dashboard' && (
+              <button type="button" className="button button--primary button--small" onClick={() => navigate('report')}>
+                Doctor report
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
-      <main className="layout">
-        <section className="panel panel--form" aria-labelledby="log-heading">
-          <h2 id="log-heading" className="panel__title">
-            Log a symptom
-          </h2>
-          <p className="panel__subtitle">
-            Record symptoms as they happen. Your care team sees the same log and trend.
-          </p>
-          <SymptomForm key={patientId} patientId={patientId} onSubmit={handleSubmit} />
-        </section>
-
-        <div className="layout__main">
-          <section className="panel" aria-labelledby="trend-heading">
-            <div className="panel__header">
-              <h2 id="trend-heading" className="panel__title">
-                Severity trend
-              </h2>
-              <span className="panel__meta">Daily average · last {TREND_DAYS} days</span>
-            </div>
-            {trend.status === 'loading' && <div className="skeleton skeleton--chart" aria-label="Loading trend" />}
-            {trend.status === 'error' && (
-              <Alert tone="error" title="Couldn’t load the trend" action={trend.error.retryable ? retry : undefined}>
-                {trend.error.message}
-              </Alert>
-            )}
-            {trend.status === 'success' && (
-              <>
-                <TrendSummary trend={trend.data} />
-                {trend.data.total_entries === 0 ? (
-                  <div className="empty-state empty-state--chart">
-                    <p className="empty-state__title">Nothing to chart yet</p>
-                    <p className="empty-state__text">
-                      Once you log symptoms, their daily average severity for the last {TREND_DAYS} days appears here.
-                    </p>
-                  </div>
-                ) : (
-                  <Suspense fallback={<div className="skeleton skeleton--chart" aria-label="Loading chart" />}>
-                    <SeverityTrendChart points={trend.data.points} />
-                  </Suspense>
-                )}
-              </>
-            )}
+      {view === 'report' ? (
+        <main className="report-page">
+          <DoctorReport
+            patientId={patientId}
+            logs={logs}
+            trend={trend}
+            insights={insights}
+            onBack={() => navigate('dashboard')}
+            onRetry={reload}
+          />
+        </main>
+      ) : (
+        <main className="layout">
+          <section className="panel panel--form" aria-labelledby="log-heading">
+            <h2 id="log-heading" className="panel__title">
+              Log a symptom
+            </h2>
+            <p className="panel__subtitle">
+              Record symptoms as they happen. Your care team sees the same log and trend.
+            </p>
+            <SymptomForm key={patientId} patientId={patientId} onSubmit={handleSubmit} />
           </section>
 
-          <section className="panel" aria-labelledby="history-heading">
-            <div className="panel__header">
-              <h2 id="history-heading" className="panel__title">
-                Symptom log
-              </h2>
-              {logs.status === 'success' && (
-                <span className="panel__meta">
-                  {logs.data.length} {logs.data.length === 1 ? 'entry' : 'entries'} · oldest first
-                </span>
+          <div className="layout__main">
+            {insights.status === 'success' && <InsightAlerts alerts={insights.data.alerts} />}
+
+            <section className="panel" aria-labelledby="trend-heading">
+              <div className="panel__header">
+                <h2 id="trend-heading" className="panel__title">
+                  Severity trend
+                </h2>
+                <span className="panel__meta">Daily average · last {TREND_DAYS} days</span>
+              </div>
+              {trend.status === 'loading' && <div className="skeleton skeleton--chart" aria-label="Loading trend" />}
+              {trend.status === 'error' && (
+                <Alert tone="error" title="Couldn’t load the trend" action={trend.error.retryable ? retry : undefined}>
+                  {trend.error.message}
+                </Alert>
               )}
-            </div>
-            {logs.status === 'loading' && <div className="skeleton skeleton--table" aria-label="Loading symptom log" />}
-            {logs.status === 'error' && (
-              <Alert tone="error" title="Couldn’t load your symptom log" action={logs.error.retryable ? retry : undefined}>
-                {logs.error.message}
-              </Alert>
-            )}
-            {logs.status === 'success' && <SymptomTable logs={logs.data} highlightId={lastSavedId} />}
-          </section>
-        </div>
-      </main>
+              {trend.status === 'success' && (
+                <>
+                  <TrendSummary trend={trend.data} />
+                  {trend.data.total_entries === 0 ? (
+                    <div className="empty-state empty-state--chart">
+                      <p className="empty-state__title">Nothing to chart yet</p>
+                      <p className="empty-state__text">
+                        Once you log symptoms, their daily average severity for the last {TREND_DAYS} days appears
+                        here.
+                      </p>
+                    </div>
+                  ) : (
+                    <LazyTrendChart points={trend.data.points} />
+                  )}
+                </>
+              )}
+            </section>
 
-      <footer className="footer">
+            <section className="panel" aria-labelledby="insights-heading">
+              <div className="panel__header">
+                <h2 id="insights-heading" className="panel__title">
+                  Insights
+                </h2>
+                <span className="panel__meta">From your entries · not a diagnosis</span>
+              </div>
+              {insights.status === 'loading' && <div className="skeleton skeleton--insights" aria-label="Loading insights" />}
+              {insights.status === 'error' && (
+                <Alert tone="error" title="Couldn’t load insights" action={insights.error.retryable ? retry : undefined}>
+                  {insights.error.message}
+                </Alert>
+              )}
+              {insights.status === 'success' && <InsightList insights={insights.data} />}
+            </section>
+
+            <section className="panel" aria-labelledby="history-heading">
+              <div className="panel__header">
+                <h2 id="history-heading" className="panel__title">
+                  Symptom log
+                </h2>
+                {logs.status === 'success' && (
+                  <span className="panel__meta">
+                    {logs.data.length} {logs.data.length === 1 ? 'entry' : 'entries'} · oldest first
+                  </span>
+                )}
+              </div>
+              {logs.status === 'loading' && <div className="skeleton skeleton--table" aria-label="Loading symptom log" />}
+              {logs.status === 'error' && (
+                <Alert tone="error" title="Couldn’t load your symptom log" action={logs.error.retryable ? retry : undefined}>
+                  {logs.error.message}
+                </Alert>
+              )}
+              {logs.status === 'success' && <SymptomTable logs={logs.data} highlightId={lastSavedId} />}
+            </section>
+          </div>
+        </main>
+      )}
+
+      <footer className="footer no-print">
         <p>
-          Hurtbeat records what you report; it does not diagnose. If you have chest pain, difficulty breathing,
-          sudden weakness or another emergency, call your local emergency number.
+          Hurtbeat records what you report; it does not diagnose. If you have chest pain, difficulty breathing, sudden
+          weakness or another emergency, call your local emergency number.
         </p>
       </footer>
     </div>

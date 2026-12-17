@@ -130,6 +130,13 @@ button, input, textarea {
   }
 }
 
+.topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .patient-switcher {
   display: flex;
   align-items: center;
@@ -518,6 +525,60 @@ fieldset:disabled .severity-scale__option {
   color: var(--ink-2);
 }
 
+.alert--warning {
+  background: var(--moderate-soft);
+  border-color: #ecd6a8;
+  border-left-color: var(--moderate);
+}
+
+.insight-alerts {
+  display: grid;
+  gap: 10px;
+}
+
+/* ---------- Insights ---------- */
+
+.insight-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.insight {
+  display: grid;
+  grid-template-columns: 10px 1fr;
+  gap: 12px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+}
+
+.insight:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.insight__marker {
+  width: 10px;
+  height: 10px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.insight--positive .insight__marker { background: var(--mild); }
+.insight--negative .insight__marker { background: var(--severe); }
+.insight--neutral .insight__marker { background: var(--accent); }
+
+.insight__title {
+  font-weight: 600;
+}
+
+.insight__detail {
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
 /* ---------- Stats ---------- */
 
 .stats {
@@ -836,6 +897,8 @@ th.log-table__severity {
 .skeleton--chart { height: 320px; }
 .skeleton--table { height: 220px; }
 
+.skeleton--insights { height: 180px; }
+
 @keyframes shimmer {
   to { background-position: -200% 0; }
 }
@@ -848,4 +911,234 @@ th.log-table__severity {
   padding: 4px 24px 32px;
   font-size: 12.5px;
   color: var(--ink-3);
+}
+
+/* ---------- Doctor report ---------- */
+
+.report-page {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.report {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 28px 32px 32px;
+  display: grid;
+  gap: 24px;
+}
+
+.report__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.report__tip {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.report__header {
+  display: grid;
+  gap: 16px;
+}
+
+.report__eyebrow {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.report__title {
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  margin-top: 4px;
+}
+
+.report__meta {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.report__meta > div {
+  padding: 8px 12px;
+  border-left: 1px solid var(--line);
+}
+
+.report__meta > div:first-child {
+  border-left: 0;
+}
+
+.report__meta dt {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.report__meta dd {
+  margin: 0;
+  font-weight: 600;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+.report__section h2 {
+  font-size: 15px;
+  font-weight: 650;
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.report__columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+
+.report__muted {
+  color: var(--ink-3);
+  font-size: 13.5px;
+}
+
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.report-table th {
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.report-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.report-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-table .nowrap {
+  white-space: nowrap;
+}
+
+.report__notes {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  resize: vertical;
+}
+
+.report__notes-print {
+  white-space: pre-wrap;
+  min-height: 72px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+.report__footer {
+  font-size: 12px;
+  color: var(--ink-3);
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.print-only {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .report-page { padding: 12px; }
+  .report { padding: 18px 16px; }
+  .report__meta { grid-template-columns: 1fr 1fr; }
+  .report__meta > div:nth-child(3) { border-left: 0; }
+  .report__meta > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
+  .report__columns { grid-template-columns: 1fr; }
+  .report__tip { display: none; }
+}
+
+/* ---------- Print: the doctor report on paper / PDF ---------- */
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  :root {
+    background: #fff;
+    font-size: 11pt;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block;
+  }
+
+  .report-page {
+    max-width: none;
+    padding: 0;
+  }
+
+  .report {
+    border: 0;
+    padding: 0;
+    gap: 16px;
+  }
+
+  .report__meta {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .report__columns {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .report__section,
+  .insight,
+  .report-table tr,
+  .alert {
+    break-inside: avoid;
+  }
+
+  .report__section--appendix {
+    break-before: page;
+  }
+
+  .report-table thead {
+    display: table-header-group; /* repeat headers on each printed page */
+  }
 }
