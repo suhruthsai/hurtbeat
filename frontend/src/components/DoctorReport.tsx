@@ -144,24 +144,26 @@ export function DoctorReport({ patientId, logs, trend, insights, onBack, onRetry
               <h2 id="report-body">Where symptoms are felt</h2>
               <div className="report__body">
                 <BodyHeatMap counts={summary.body_areas} />
-                <table className="report-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Area</th>
-                      <th scope="col" className="num">Entries</th>
-                      <th scope="col" className="num">Avg severity</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {summary.body_areas.map((a) => (
-                      <tr key={a.area}>
-                        <td>{BODY_AREA_LABEL[a.area]}</td>
-                        <td className="num">{a.count}</td>
-                        <td className="num">{a.average_severity.toFixed(1)}</td>
+                <div className="table-wrap">
+                  <table className="report-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Area</th>
+                        <th scope="col" className="num">Entries</th>
+                        <th scope="col" className="num">Avg severity</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {summary.body_areas.map((a) => (
+                        <tr key={a.area}>
+                          <td>{BODY_AREA_LABEL[a.area]}</td>
+                          <td className="num">{a.count}</td>
+                          <td className="num">{a.average_severity.toFixed(1)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
               <p className="report__muted">Darker = more entries. Left/right are the patient’s own sides.</p>
             </section>
@@ -171,24 +173,26 @@ export function DoctorReport({ patientId, logs, trend, insights, onBack, onRetry
             <section className="report__section" aria-labelledby="report-frequent">
               <h2 id="report-frequent">Most frequent symptoms</h2>
               {summary.top_symptoms.length ? (
-                <table className="report-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Symptom</th>
-                      <th scope="col" className="num">Entries</th>
-                      <th scope="col" className="num">Avg severity</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {summary.top_symptoms.map((s) => (
-                      <tr key={s.symptom}>
-                        <td>{s.symptom}</td>
-                        <td className="num">{s.count}</td>
-                        <td className="num">{s.average_severity.toFixed(1)}</td>
+                <div className="table-wrap">
+                  <table className="report-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Symptom</th>
+                        <th scope="col" className="num">Entries</th>
+                        <th scope="col" className="num">Avg severity</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {summary.top_symptoms.map((s) => (
+                        <tr key={s.symptom}>
+                          <td>{s.symptom}</td>
+                          <td className="num">{s.count}</td>
+                          <td className="num">{s.average_severity.toFixed(1)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               ) : (
                 <p className="report__muted">No common symptom terms recognised in the descriptions.</p>
               )}
@@ -197,31 +201,33 @@ export function DoctorReport({ patientId, logs, trend, insights, onBack, onRetry
             <section className="report__section" aria-labelledby="report-severe">
               <h2 id="report-severe">Most severe episodes</h2>
               {summary.severe_episodes.length ? (
-                <table className="report-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">When</th>
-                      <th scope="col">Symptom</th>
-                      <th scope="col" className="num">Score</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {summary.severe_episodes.map((log) => (
-                      <tr key={log.id}>
-                        <td className="nowrap">
-                          {formatDate(log.timestamp)}, {formatTime(log.timestamp)}
-                        </td>
-                        <td>
-                          {log.description}
-                          {log.body_area && <span className="log-table__area">{BODY_AREA_LABEL[log.body_area]}</span>}
-                        </td>
-                        <td className="num">
-                          <SeverityBadge score={log.severity} />
-                        </td>
+                <div className="table-wrap">
+                  <table className="report-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">When</th>
+                        <th scope="col">Symptom</th>
+                        <th scope="col" className="num">Score</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {summary.severe_episodes.map((log) => (
+                        <tr key={log.id}>
+                          <td className="nowrap">
+                            {formatDate(log.timestamp)}, {formatTime(log.timestamp)}
+                          </td>
+                          <td>
+                            {log.description}
+                            {log.body_area && <span className="log-table__area">{BODY_AREA_LABEL[log.body_area]}</span>}
+                          </td>
+                          <td className="num">
+                            <SeverityBadge score={log.severity} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               ) : (
                 <p className="report__muted">No entries scored 7 or higher in this period.</p>
               )}
@@ -248,28 +254,30 @@ export function DoctorReport({ patientId, logs, trend, insights, onBack, onRetry
       {periodLogs.length > 0 && (
         <section className="report__section report__section--appendix" aria-labelledby="report-log">
           <h2 id="report-log">Full symptom log ({periodLogs.length} entries, oldest first)</h2>
-          <table className="report-table report-table--log">
-            <thead>
-              <tr>
-                <th scope="col">Date</th>
-                <th scope="col">Time</th>
-                <th scope="col">Symptom</th>
-                <th scope="col">Area</th>
-                <th scope="col" className="num">Severity</th>
-              </tr>
-            </thead>
-            <tbody>
-              {periodLogs.map((log) => (
-                <tr key={log.id}>
-                  <td className="nowrap">{formatDate(log.timestamp)}</td>
-                  <td className="nowrap">{formatTime(log.timestamp)}</td>
-                  <td>{log.description}</td>
-                  <td>{log.body_area ? BODY_AREA_LABEL[log.body_area] : '—'}</td>
-                  <td className="num">{log.severity}</td>
+          <div className="table-wrap">
+            <table className="report-table report-table--log">
+              <thead>
+                <tr>
+                  <th scope="col">Date</th>
+                  <th scope="col">Time</th>
+                  <th scope="col">Symptom</th>
+                  <th scope="col">Area</th>
+                  <th scope="col" className="num">Severity</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {periodLogs.map((log) => (
+                  <tr key={log.id}>
+                    <td className="nowrap">{formatDate(log.timestamp)}</td>
+                    <td className="nowrap">{formatTime(log.timestamp)}</td>
+                    <td>{log.description}</td>
+                    <td>{log.body_area ? BODY_AREA_LABEL[log.body_area] : '—'}</td>
+                    <td className="num">{log.severity}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
 

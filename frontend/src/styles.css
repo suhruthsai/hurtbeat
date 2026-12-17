@@ -1002,6 +1002,16 @@ button.rhythm__day:not(:disabled):hover .rhythm__bar {
 
 .trend-chart {
   margin: 0;
+  min-width: 0;
+}
+
+/* The chart is sized from this box, never the other way round: min-width 0
+   and clipping stop the SVG from widening its grid track on small screens. */
+.trend-chart__box {
+  width: 100%;
+  min-width: 0;
+  height: 260px;
+  overflow: hidden;
 }
 
 .trend-chart__legend {
@@ -1308,6 +1318,25 @@ th.log-table__severity {
   color: var(--ink-3);
 }
 
+/* Grid items default to min-width: auto, so one wide child (a table) could
+   stretch the whole report past a phone's screen. */
+.report,
+.report__columns,
+.report__body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.report > *,
+.report__columns > *,
+.report__body > * {
+  min-width: 0;
+}
+
+/* Wide tables scroll inside their own box instead of widening the page. */
+.table-wrap {
+  overflow-x: auto;
+}
+
 .report__header {
   display: grid;
   gap: 16px;
@@ -1367,7 +1396,7 @@ th.log-table__severity {
 
 .report__body {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
@@ -1379,7 +1408,7 @@ th.log-table__severity {
 
 .report__columns {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 24px;
 }
 
@@ -1453,8 +1482,9 @@ th.log-table__severity {
   .report__meta { grid-template-columns: 1fr 1fr; }
   .report__meta > div:nth-child(3) { border-left: 0; }
   .report__meta > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
-  .report__columns { grid-template-columns: 1fr; }
-  .report__body { grid-template-columns: 1fr; }
+  .report__columns { grid-template-columns: minmax(0, 1fr); }
+  .report__body { grid-template-columns: minmax(0, 1fr); }
+  .report-table .nowrap { white-space: normal; }
   .report__tip { display: none; }
 }
 

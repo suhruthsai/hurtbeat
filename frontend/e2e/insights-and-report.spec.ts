@@ -74,3 +74,31 @@ test.describe('on a phone', () => {
     expect(reportWidth).toBeLessThanOrEqual(widths.viewport)
   })
 })
+
+test.describe('chart sizing', () => {
+  test.use({ viewport: { width: 320, height: 700 } })
+
+  test('the chart fits the smallest phones and follows window resizes', async ({ page }) => {
+    await openPatient(page, uniquePatientId())
+    await logSymptom(page, 'Headache', 5)
+    await page.getByRole('button', { name: 'Doctor report' }).click()
+
+    const chartWidths = () =>
+      page.evaluate(() => {
+        const box = document.querySelector('.report .trend-chart__box')!.getBoundingClientRect().width
+        const svg = document.querySelector('.report svg.recharts-surface')!.getBoundingClientRect().width
+        return { box: Math.floor(box), svg: Math.floor(svg), page: document.documentElement.scrollWidth }
+      })
+
+    await expect(page.locator('.report svg.recharts-surface')).toBeVisible()
+    const narrow = await chartWidths()
+    expect(narrow.page).toBeLessThanOrEqual(320)
+    expect(narrow.svg).toBeLessThanOrEqual(narrow.box)
+
+    await page.setViewportSize({ width: 900, height: 700 })
+    await expect.poll(async () => (await chartWidths()).svg).toBeGreaterThan(narrow.svg + 200)
+    const wide = await chartWidths()
+    expect(Math.abs(wide.svg - wide.box)).toBeLessThanOrEqual(1)
+  })
+})
+

@@ -3,7 +3,6 @@ import {
   Line,
   LineChart,
   ReferenceArea,
-  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
@@ -11,6 +10,7 @@ import {
 } from 'recharts'
 import type { NameType, ValueType } from 'recharts/types/component/DefaultTooltipContent'
 
+import { useElementWidth } from '../hooks/useElementWidth'
 import { useCurrentTheme } from '../hooks/useTheme'
 import { toChartData, type ChartDatum } from '../lib/chart'
 import { formatLongDay } from '../lib/format'
@@ -63,9 +63,12 @@ function TrendTooltip({ active, payload }: TooltipContentProps<ValueType, NameTy
  * not zeros; the line connects logged days and only those days get a dot, so
  * it is visible which values are real measurements.
  */
+const CHART_HEIGHT = 260
+
 export default function SeverityTrendChart({ points }: { points: TrendPoint[] }) {
   useCurrentTheme() // subscribe: re-read colours when the theme changes
   const COLORS = chartColors()
+  const [boxRef, width] = useElementWidth<HTMLDivElement>()
   const data = toChartData(points)
   const logged = data.filter((d) => d.average !== null)
   const summary = logged.length
@@ -74,41 +77,43 @@ export default function SeverityTrendChart({ points }: { points: TrendPoint[] })
 
   return (
     <figure className="trend-chart" aria-label={summary}>
-      <ResponsiveContainer width="100%" height={260}>
-        <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: -18 }}>
-          <ReferenceArea y1={0} y2={3.5} fill={COLORS.mild} fillOpacity={COLORS.bandOpacity} ifOverflow="hidden" />
-          <ReferenceArea y1={3.5} y2={6.5} fill={COLORS.moderate} fillOpacity={COLORS.bandOpacity} ifOverflow="hidden" />
-          <ReferenceArea y1={6.5} y2={10} fill={COLORS.severe} fillOpacity={COLORS.bandOpacity} ifOverflow="hidden" />
-          <CartesianGrid stroke={COLORS.grid} vertical={false} />
-          <XAxis
-            dataKey="label"
-            tick={{ fill: COLORS.axis, fontSize: 12 }}
-            tickLine={false}
-            axisLine={{ stroke: COLORS.grid }}
-            interval="preserveStartEnd"
-            minTickGap={24}
-          />
-          <YAxis
-            domain={[0, 10]}
-            ticks={[0, 2, 4, 6, 8, 10]}
-            tick={{ fill: COLORS.axis, fontSize: 12 }}
-            tickLine={false}
-            axisLine={false}
-            allowDecimals={false}
-          />
-          <Tooltip content={TrendTooltip} cursor={{ stroke: COLORS.axis, strokeDasharray: '3 3' }} />
-          <Line
-            type="linear"
-            dataKey="average"
-            stroke={COLORS.line}
-            strokeWidth={2}
-            connectNulls
-            dot={{ r: 3, fill: COLORS.line, strokeWidth: 0 }}
-            activeDot={{ r: 5 }}
-            isAnimationActive={false}
-          />
-        </LineChart>
-      </ResponsiveContainer>
+      <div ref={boxRef} className="trend-chart__box">
+        {width > 0 && (
+          <LineChart width={width} height={CHART_HEIGHT} data={data} margin={{ top: 8, right: 12, bottom: 0, left: -18 }}>
+            <ReferenceArea y1={0} y2={3.5} fill={COLORS.mild} fillOpacity={COLORS.bandOpacity} ifOverflow="hidden" />
+            <ReferenceArea y1={3.5} y2={6.5} fill={COLORS.moderate} fillOpacity={COLORS.bandOpacity} ifOverflow="hidden" />
+            <ReferenceArea y1={6.5} y2={10} fill={COLORS.severe} fillOpacity={COLORS.bandOpacity} ifOverflow="hidden" />
+            <CartesianGrid stroke={COLORS.grid} vertical={false} />
+            <XAxis
+              dataKey="label"
+              tick={{ fill: COLORS.axis, fontSize: 12 }}
+              tickLine={false}
+              axisLine={{ stroke: COLORS.grid }}
+              interval="preserveStartEnd"
+              minTickGap={24}
+            />
+            <YAxis
+              domain={[0, 10]}
+              ticks={[0, 2, 4, 6, 8, 10]}
+              tick={{ fill: COLORS.axis, fontSize: 12 }}
+              tickLine={false}
+              axisLine={false}
+              allowDecimals={false}
+            />
+            <Tooltip content={TrendTooltip} cursor={{ stroke: COLORS.axis, strokeDasharray: '3 3' }} />
+            <Line
+              type="linear"
+              dataKey="average"
+              stroke={COLORS.line}
+              strokeWidth={2}
+              connectNulls
+              dot={{ r: 3, fill: COLORS.line, strokeWidth: 0 }}
+              activeDot={{ r: 5 }}
+              isAnimationActive={false}
+            />
+          </LineChart>
+        )}
+      </div>
       <figcaption className="trend-chart__legend">
         <span className="legend-swatch legend-swatch--mild" /> Mild 1–3
         <span className="legend-swatch legend-swatch--moderate" /> Moderate 4–6
