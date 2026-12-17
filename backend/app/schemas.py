@@ -28,6 +28,9 @@ PATIENT_ID_PATTERN = rf"^[A-Za-z0-9][A-Za-z0-9_-]{{0,{PATIENT_ID_MAX_LENGTH - 1}
 
 PatientId = Annotated[str, StringConstraints(pattern=PATIENT_ID_PATTERN)]
 
+# Client-generated idempotency key, e.g. a UUID.
+REQUEST_KEY_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$"
+
 BodyArea = Literal[
     "head", "neck", "chest", "abdomen", "pelvis", "upper_back", "lower_back",
     "left_arm", "right_arm", "left_leg", "right_leg", "general",

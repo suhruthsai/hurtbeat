@@ -6,14 +6,15 @@ from datetime import datetime, timezone
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Path, Query, status
+from fastapi import APIRouter, Depends, Header, Path, Query, Response, status
 
 from app import insights, trends
 from app.dependencies import get_clock, get_repository, get_timezone
-from app.domain import resolve_timestamp
 from app.repository import SymptomRepository
+from app.services import log_symptom
 from app.schemas import (
     PATIENT_ID_PATTERN,
+    REQUEST_KEY_PATTERN,
     AlertOut,
     BodyAreaFrequencyOut,
     DirectionOut,
@@ -46,22 +47,30 @@ _ERRORS = {
     "/symptoms",
     status_code=status.HTTP_201_CREATED,
     response_model=SymptomCreatedResponse,
-    responses={**_ERRORS, 409: {"model": ErrorResponse, "description": "Duplicate timestamp"}},
+    responses={
+        **_ERRORS,
+        409: {"model": ErrorResponse, "description": "Duplicate timestamp, or idempotency key reused for different content"},
+    },
     summary="Log a new symptom",
+    description=(
+        "Send an `Idempotency-Key` header (e.g. a UUID) to make retries safe: repeating a request "
+        "with the same key and content returns the original entry (header `Idempotent-Replayed: true`) "
+        "instead of creating a duplicate."
+    ),
 )
 def create_symptom(
     payload: SymptomCreate,
     repo: Repo,
     now: Now,
+    response: Response,
+    idempotency_key: Annotated[
+        str | None, Header(alias="Idempotency-Key", pattern=REQUEST_KEY_PATTERN, examples=["2b0f6c9e-6a1d-4c1e-9d0a-7e2f5c3b8a41"])
+    ] = None,
 ) -> SymptomCreatedResponse:
-    log = repo.add(
-        patient_id=payload.patient_id,
-        description=payload.description,
-        severity=payload.severity,
-        timestamp=resolve_timestamp(payload.timestamp, now),
-        body_area=payload.body_area,
-    )
-    return SymptomCreatedResponse(message="Symptom logged successfully.", data=SymptomRead.model_validate(log))
+    result = log_symptom(repo, payload, now, idempotency_key)
+    if result.replayed:
+        response.headers["Idempotent-Replayed"] = "true"
+    return SymptomCreatedResponse(message="Symptom logged successfully.", data=SymptomRead.model_validate(result.log))
 
 
 @router.get(

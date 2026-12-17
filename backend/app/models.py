@@ -31,6 +31,7 @@ BODY_AREAS: tuple[str, ...] = (
     "general",
 )
 BODY_AREA_MAX_LENGTH = 16
+REQUEST_KEY_MAX_LENGTH = 64
 
 
 def _utcnow() -> datetime:
@@ -51,6 +52,7 @@ class SymptomLog(Base):
     __tablename__ = "symptom_logs"
     __table_args__ = (
         UniqueConstraint("patient_id", "timestamp", name="uq_symptom_logs_patient_timestamp"),
+        UniqueConstraint("patient_id", "client_request_id", name="uq_symptom_logs_patient_request"),
         CheckConstraint(
             f"severity BETWEEN {SEVERITY_MIN} AND {SEVERITY_MAX}",
             name="ck_symptom_logs_severity_range",
@@ -69,6 +71,9 @@ class SymptomLog(Base):
     timestamp: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
     # Optional: added after launch, so older rows have no location.
     body_area: Mapped[str | None] = mapped_column(String(BODY_AREA_MAX_LENGTH), nullable=True)
+    # Idempotency key sent by the client; a retry with the same key returns
+    # this entry instead of creating a duplicate. Never exposed in responses.
+    client_request_id: Mapped[str | None] = mapped_column(String(REQUEST_KEY_MAX_LENGTH), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=_utcnow)
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid

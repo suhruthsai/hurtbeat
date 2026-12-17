@@ -20,6 +20,10 @@ class DuplicateSymptomError(Exception):
     """A log already exists for this patient at exactly this timestamp."""
 
 
+class DuplicateRequestKeyError(Exception):
+    """A log with this idempotency key already exists (e.g. a concurrent retry)."""
+
+
 class SymptomRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -32,6 +36,7 @@ class SymptomRepository:
         severity: int,
         timestamp: datetime,
         body_area: str | None = None,
+        client_request_id: str | None = None,
     ) -> SymptomLog:
         log = SymptomLog(
             patient_id=patient_id,
@@ -39,17 +44,27 @@ class SymptomRepository:
             severity=severity,
             timestamp=timestamp,
             body_area=body_area,
+            client_request_id=client_request_id,
         )
         self._session.add(log)
         try:
             self._session.commit()
         except IntegrityError as exc:
             self._session.rollback()
-            if "uq_symptom_logs_patient_timestamp" in str(exc.orig) or "UNIQUE" in str(exc.orig):
+            message = str(exc.orig)
+            if "client_request_id" in message or "uq_symptom_logs_patient_request" in message:
+                raise DuplicateRequestKeyError from exc
+            if "UNIQUE" in message or "uq_symptom_logs_patient_timestamp" in message:
                 raise DuplicateSymptomError from exc
             raise
         self._session.refresh(log)
         return log
+
+    def find_by_request_key(self, patient_id: str, key: str) -> SymptomLog | None:
+        stmt = select(SymptomLog).where(
+            SymptomLog.patient_id == patient_id, SymptomLog.client_request_id == key
+        )
+        return self._session.scalars(stmt).first()
 
     def list_for_patient(
         self,

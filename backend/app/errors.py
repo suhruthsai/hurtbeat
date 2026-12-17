@@ -19,6 +19,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.domain import FutureTimestampError, InvalidTimezoneError
 from app.repository import DuplicateSymptomError
+from app.services import IdempotencyConflictError
 from app.schemas import ErrorBody, ErrorDetail, ErrorResponse
 
 logger = logging.getLogger("hurtbeat")
@@ -43,6 +44,7 @@ _FIELD_SPECIFIC: dict[tuple[str, str], str] = {
     ("days", "greater_than_equal"): "days must be between 1 and 365.",
     ("days", "less_than_equal"): "days must be between 1 and 365.",
     ("body_area", "literal_error"): "Choose a body area from the map, or leave it empty.",
+    ("Idempotency-Key", "string_pattern_mismatch"): "Idempotency-Key must be 8-64 letters, digits, '-' or '_'.",
 }
 
 
@@ -55,7 +57,7 @@ def error_response(
 
 def _field_name(loc: tuple[Any, ...]) -> str | None:
     # loc looks like ("body", "severity") or ("path", "patient_id") or ("query", "days").
-    parts = [str(p) for p in loc if p not in ("body", "path", "query")]
+    parts = [str(p) for p in loc if p not in ("body", "path", "query", "header")]
     return ".".join(parts) or None
 
 
@@ -99,6 +101,14 @@ def register_error_handlers(app: FastAPI) -> None:
             "validation_error",
             "Some of the information provided is not valid.",
             [ErrorDetail(field="timestamp", message="Timestamp cannot be in the future.")],
+        )
+
+    @app.exception_handler(IdempotencyConflictError)
+    async def _idempotency(_: Request, __: IdempotencyConflictError) -> JSONResponse:
+        return error_response(
+            status.HTTP_409_CONFLICT,
+            "idempotency_conflict",
+            "This Idempotency-Key was already used for a different entry. Use a new key for a new entry.",
         )
 
     @app.exception_handler(DuplicateSymptomError)

@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from app.database import Base, create_db_engine, create_session_factory, init_db
 from app.repository import SymptomRepository
 
-HEAD = "0002_body_area"
+HEAD = "0003_idempotency_key"
 
 ORIGINAL_SCHEMA = (
     "CREATE TABLE symptom_logs (id INTEGER PRIMARY KEY, patient_id VARCHAR(64) NOT NULL, "
@@ -147,10 +147,59 @@ def test_database_created_by_the_pre_alembic_app_is_adopted_without_rebuilding(e
     from app import models  # noqa: F401
 
     Base.metadata.create_all(engine)
+    with engine.begin() as connection:  # that release had no idempotency column
+        connection.execute(text("DROP INDEX IF EXISTS uq_symptom_logs_patient_request"))
     with engine.begin() as connection:
+        rebuilt = ORIGINAL_SCHEMA.replace(
+            "created_at DATETIME NOT NULL, ",
+            "created_at DATETIME NOT NULL, body_area VARCHAR(16), ",
+        ).replace(
+            "CHECK (length(trim(description)) > 0))",
+            "CHECK (length(trim(description)) > 0), CONSTRAINT ck_symptom_logs_body_area_known "
+            "CHECK (body_area IS NULL OR body_area IN ('head')))",
+        )
+        connection.execute(text("DROP TABLE symptom_logs"))
+        connection.execute(text(rebuilt))
         connection.execute(text(OLD_ROW))
 
     init_db(engine)
 
     assert _version(engine) == HEAD
     assert len(_logs(engine)) == 1
+    assert "client_request_id" in {c["name"] for c in inspect(engine).get_columns("symptom_logs")}
+
+
+def test_database_already_at_the_idempotency_schema_is_adopted(engine: Engine) -> None:
+    # A database whose schema already matches head but has no version table.
+    from app import models  # noqa: F401
+
+    Base.metadata.create_all(engine)
+
+    init_db(engine)
+
+    assert _version(engine) == HEAD
+
+
+def test_upgrading_from_0002_adds_the_idempotency_key(tmp_path: Path) -> None:
+    from alembic import command
+    from alembic.config import Config
+
+    from app.database import MIGRATIONS_DIR
+
+    engine = create_db_engine(f"sqlite:///{tmp_path / 'step.db'}")
+    try:
+        config = Config()
+        config.set_main_option("script_location", str(MIGRATIONS_DIR))
+        with engine.begin() as connection:
+            config.attributes["connection"] = connection
+            command.upgrade(config, "0002_body_area")
+            connection.execute(text(OLD_ROW))
+        init_db(engine)
+
+        columns = {c["name"] for c in inspect(engine).get_columns("symptom_logs")}
+        uniques = {u["name"] for u in inspect(engine).get_unique_constraints("symptom_logs")}
+        assert "client_request_id" in columns
+        assert "uq_symptom_logs_patient_request" in uniques
+        assert len(_logs(engine)) == 1
+    finally:
+        engine.dispose()

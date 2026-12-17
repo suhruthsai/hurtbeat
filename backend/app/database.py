@@ -87,6 +87,8 @@ def _revision_of_unversioned_schema(connection: Connection) -> str | None:
         return None
     columns = {column["name"] for column in inspector.get_columns("symptom_logs")}
     checks = {check["name"] for check in inspector.get_check_constraints("symptom_logs")}
+    if "client_request_id" in columns:
+        return "0003_idempotency_key"
     if "body_area" in columns and "ck_symptom_logs_body_area_known" in checks:
         return "0002_body_area"
     # Either the original schema, or body_area added without its constraint by
