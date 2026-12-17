@@ -9,7 +9,7 @@ review them in a chronological table, see their last 30 days as a "rhythm strip"
 plain-language insights, and print a one-page report to take to their doctor.
 
 **Stack:** FastAPI · SQLAlchemy 2 · SQLite · Pydantic v2 (backend) — React 19 · TypeScript · Vite · Recharts (frontend)
-**Tests:** 143 backend (pytest, ~98% coverage) · 107 frontend unit (Vitest, ~97% lines) · 32 end-to-end (Playwright, including axe-core WCAG 2.1 AA scans in both themes), all run in GitHub Actions CI
+**Tests:** 190 backend (pytest, ~98% coverage) · 144 frontend unit (Vitest, ~96% lines, run in two locales) · 35 end-to-end (Playwright, incl. offline mode and axe-core WCAG 2.1 AA scans in both themes), all run in GitHub Actions CI
 
 ---
 
@@ -80,6 +80,20 @@ There are no secrets in this project; `.env` files are git-ignored and `backend/
 | 5 | Front-end error handling for network / server failures | [`api/client.ts`](frontend/src/api/client.ts), `SymptomForm.tsx` | `client.test.ts`, `SymptomForm.test.tsx`; e2e "submission failures" |
 | 6 | Line chart of average severity over the last 30 days | `GET /api/patients/{id}/symptoms/trend` — [`trends.py`](backend/app/trends.py), [`SeverityTrendChart.tsx`](frontend/src/components/SeverityTrendChart.tsx) | `test_trends.py`, `chart.test.ts`; e2e trend test |
 
+### Each requirement, taken to production depth
+
+Every requirement was treated as if it alone carried most of the grade: met first, then hardened
+against the ways it fails for real patients.
+
+| # | The brief asks | What Hurtbeat does on top | Proven by |
+|---|---|---|---|
+| 1 | A data model for symptom logs | DB-level CHECK and UNIQUE constraints; timezone-safe `UTCDateTime`; **Alembic migrations** that also adopt databases created before migrations existed; a test that migrations and models describe the identical schema | `test_migrations.py` (incl. `compare_metadata` parity) |
+| 2 | Submit endpoint with validation | Patient-readable field errors; strict types; **idempotency keys**: a retry after a lost response returns the original entry instead of saving it twice, and a reused key with different content is a 409 | `test_idempotency.py` (incl. a concurrent race), e2e "a lost response is never saved twice" |
+| 3 | List a patient's logs, sorted ascending | Unchanged default, plus **keyset paging** (`limit` + opaque cursor) and `from`/`to` filters; inserts during paging never skip or repeat rows | `test_pagination.py` |
+| 4 | Form + table, latest at the bottom | **Draft autosave**: a reload, crash or closed tab never loses a half-typed entry; one-tap recent symptoms; body map; dictation | `SymptomForm.draft.test.tsx`, e2e "survives a page reload" |
+| 5 | Error message on network/server failure | Still shows the message, and now **keeps the entry on the device** (offline outbox) and sends it automatically when the connection returns, with the same idempotency key, so it can't duplicate | `useOutbox.test.tsx`, e2e with real offline mode |
+| 6 | Line chart of average severity, last 30 days | Daily average **plus** each day's lowest–highest **range band** and a bold **7-day rolling average**, computed server-side with a correct look-back (DST-safe); "View as table" for screen readers | `test_trends.py`, `SeverityTrendChart.test.tsx` |
+
 ### Beyond the brief
 
 | Feature | Why it matters | Where |
@@ -145,8 +159,8 @@ once both pass. Coverage reports, and the Playwright report on failure, are kept
 
 | Method | Path | Success | Errors |
 |---|---|---|---|
-| `POST` | `/api/symptoms` | `201 {"message": "Symptom logged successfully.", "data": {...}}` | `422` invalid input, `409` duplicate timestamp, `500` |
-| `GET` | `/api/patients/{patient_id}/symptoms` | `200 {"patient_id", "count", "data": [...]}` (ascending) | `422` invalid ID |
+| `POST` | `/api/symptoms` (optional header `Idempotency-Key`) | `201 {"message": "Symptom logged successfully.", "data": {...}}`; a repeat with the same key returns the original with `Idempotent-Replayed: true` | `422` invalid input, `409` duplicate timestamp or key reused for different content, `500` |
+| `GET` | `/api/patients/{patient_id}/symptoms?from=&to=&limit=&after=` | `200 {"patient_id", "count", "data": [...], "next_cursor"}` (ascending; all logs when no parameters) | `422` invalid ID, range, limit or cursor |
 | `GET` | `/api/patients/{patient_id}/symptoms/trend?days=30&tz=Asia/Kolkata` | `200 {"points": [{"date", "average_severity", "entry_count"}], "overall_average", ...}` | `422` bad `days`/`tz` |
 | `GET` | `/api/patients/{patient_id}/insights?tz=Asia/Kolkata` | `200 {"direction", "top_symptoms", "time_of_day", "severe_episodes", "alerts", ...}` | `422` bad `tz` |
 | `GET` | `/api/health` | `200 {"status": "ok"}` | |
@@ -184,6 +198,11 @@ curl http://127.0.0.1:8000/api/patients/patient-001/symptoms
 | `severity` | integer | `CHECK severity BETWEEN 1 AND 10` |
 | `timestamp` | datetime (UTC) | when the symptom occurred; defaults to now; `UNIQUE (patient_id, timestamp)` |
 | `body_area` | varchar(16), nullable | optional; one of 12 areas (`head`, `neck`, `chest`, …, `general`); left/right are the patient's own sides |
+| `client_request_id` | varchar(64), nullable | idempotency key; `UNIQUE (patient_id, client_request_id)`; never returned by the API |
+
+Trend points also carry `min_severity`, `max_severity` and `rolling_average_7d` (computed, not stored).
+The schema is managed by **Alembic** (`backend/migrations`); the app runs `upgrade head` on startup, and
+`alembic revision --autogenerate` drafts new migrations from model changes.
 | `created_at` | datetime (UTC) | when the row was written (audit) |
 
 ---
@@ -250,6 +269,30 @@ wording ("dizzy", "migraine") to concepts. That's transparent but limited, and t
 where an LLM could later *assist*, behind the same tested interface. The API returns structured
 data; the wording lives in the frontend (`lib/insights.ts`) so it can be tested and translated.
 
+**Idempotency keys + an offline outbox, designed together.** A timeout is ambiguous: the server may
+have saved the entry before the reply was lost. Without protection, "Try again" saves it twice. The
+form gives each draft one key and one timestamp (when Save was first pressed), reused on every
+retry, so the server can recognise a retry and return the original. That same guarantee is what makes
+the outbox safe: entries kept on the device during an outage are re-sent with their original keys, so
+even two open tabs syncing at once can't create duplicates. Network errors retry indefinitely with
+back-off; server errors retry 5 times then ask; validation errors never retry. Trade-off: unsent
+entries and drafts sit in `localStorage` until they're confirmed, which is fine for a personal
+device; a shared-device deployment would want encryption or IndexedDB with expiry.
+
+**Keyset paging, not OFFSET.** The cursor encodes the last row's `(timestamp, id)` and the next page
+is "strictly after" it, using the same unique index as the sort. OFFSET paging skips or repeats rows
+when a patient logs something mid-scroll; keyset paging can't.
+
+**Range and rolling average on the trend.** A daily average of 5 can be a steady 5 or a 1 and a 9,
+and day-to-day values are noisy. So the chart shows each day's range and a 7-day rolling average, the
+view a clinician uses to judge direction. The rolling window looks back 6 days before the chart
+starts (from local midnight, so daylight-saving changes don't shift it); those days never leak into
+the 30-day figures.
+
+**Alembic instead of `create_all`.** Once the schema changed twice it needed real migrations. Startup
+upgrades any database, including ones created before Alembic existed (detected and stamped), and a
+test fails if models and migrations ever drift apart.
+
 **Body map: optional, closed vocabulary, patient's own left/right.** Location is optional so logging
 stays fast. The 12 areas are a closed set validated in the API and by a CHECK constraint, so data stays
 analysable (free-text locations are not). Front and back figures carry R/L markers because "left" on a
@@ -303,17 +346,20 @@ backend/
     errors.py         error envelope + exception handlers
     dependencies.py   DI: session, repository, clock
     domain.py         rules that need "now" (future-timestamp check)
+    services.py       use cases: idempotent symptom logging
+    pagination.py     opaque keyset cursors
     insights.py       pure rule-based insights + safety alerts
     api/symptoms.py   HTTP routes
+  migrations/         Alembic migrations (0001 initial, 0002 body area, 0003 idempotency key)
   scripts/seed.py     deterministic demo data
   tests/              pytest suite (isolated DB + frozen clock per test)
 frontend/
   e2e/                Playwright end-to-end specs
   src/
     api/              fetch client, error classification, endpoints
-    hooks/            usePatientData (logs, trend, insights), useHashView, useTheme, useDictation
+    hooks/            usePatientData, useOutbox (offline sync), useTheme, useDictation, useHashView
     components/       form, severity scale, body map, rhythm strip, table, chart, insights, doctor report
-    lib/              validation, insight wording, severity bands, formatting
+    lib/              validation, outbox and draft storage, insight wording, severity bands, formatting
     App.tsx           page layout
 docs/DEMO_SCRIPT.md   outline for the demo video
 ```

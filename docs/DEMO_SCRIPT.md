@@ -13,8 +13,11 @@ http://localhost:5173 and http://127.0.0.1:8000/docs in two tabs.
 2. Log a symptom: description, severity scale (mild/moderate/severe bands with anchor text), "Just now".
    Save. The row appears **at the bottom** of the table, highlighted, and the chart updates.
 3. Submit with an empty description and no severity → inline messages, nothing sent.
-4. Stop the backend (Ctrl+C) and submit → error alert, input kept, "Try again".
-   Restart the backend → Try again → saved.
+4. Open DevTools → Network → "Offline" and log a symptom → the error message appears, the entry shows
+   at the bottom as "Waiting to send", and the banner says you're offline. Go back online → it sends
+   itself. Explain the idempotency key: the retry is the *same* submission, so a lost response can
+   never be saved twice.
+4b. Half-type an entry and reload the page → "Draft restored". Nothing is ever lost.
 5. Back-date an entry with "Earlier" → it lands in its chronological position, not at the end.
 6. Rhythm strip: point out the red early days, the amber middle and the green recovery, and the gaps
    where nothing was logged. Click the 10/10 day → the log filters to that episode.
@@ -37,11 +40,16 @@ http://localhost:5173 and http://127.0.0.1:8000/docs in two tabs.
 1. `backend/app/schemas.py`: `SymptomCreate`: StrictInt severity, blank-description check, future-timestamp check.
    Then in `/docs`, POST `severity: 11` and `description: "  "` → 422 with both field messages.
 2. `backend/app/models.py` + `database.py`: CHECK/UNIQUE constraints; the `UTCDateTime` type and why
-   (SQLite drops timezones, and sorting must be chronological).
+   (SQLite drops timezones, and sorting must be chronological); Alembic on startup.
+2b. `backend/app/services.py` (`log_symptom`): idempotency in ~30 lines, including the race where two
+   retries arrive together and the unique constraint decides.
 3. `backend/app/repository.py`: `list_for_patient` orders by timestamp, then id.
 4. `backend/app/trends.py`: window in the patient's timezone; empty days are `None`, not 0.
    `backend/app/insights.py`: each rule has a threshold and a minimum-data guard; red-flag alerts.
 5. `frontend/src/api/client.ts`: timeout via AbortController, mapping to error kinds, never showing 5xx text.
+5b. `frontend/src/hooks/useOutbox.ts`: the sync loop, with back-off, which errors retry and which don't,
+   and why two tabs can't duplicate.
+5c. `backend/app/trends.py`: the 7-day rolling average and the DST-safe look-back.
 6. `frontend/src/components/SymptomForm.tsx`: clears only after success; retry; double-submit guard.
 
 ## 5. Testing (45 s)
