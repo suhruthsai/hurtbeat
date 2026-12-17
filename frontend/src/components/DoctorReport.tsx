@@ -7,6 +7,7 @@ import { Alert } from './Alert'
 import { InsightAlerts } from './InsightAlerts'
 import { InsightList } from './InsightList'
 import { LazyTrendChart } from './LazyTrendChart'
+import { RhythmStrip } from './RhythmStrip'
 import { SeverityBadge } from './SeverityBadge'
 import { TrendSummary } from './TrendSummary'
 
@@ -127,6 +128,7 @@ export function DoctorReport({ patientId, logs, trend, insights, onBack, onRetry
           <section className="report__section" aria-labelledby="report-overview">
             <h2 id="report-overview">Severity over the last {summary.days} days</h2>
             <TrendSummary trend={trend.data} />
+            <RhythmStrip points={trend.data.points} />
             <LazyTrendChart points={trend.data.points} />
           </section>
 

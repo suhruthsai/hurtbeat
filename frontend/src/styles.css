@@ -635,6 +635,87 @@ fieldset:disabled .severity-scale__option {
   }
 }
 
+/* ---------- Rhythm strip ---------- */
+
+.rhythm {
+  margin: 0 0 18px;
+}
+
+.rhythm__strip {
+  display: grid;
+  grid-template-columns: repeat(30, minmax(0, 1fr));
+  gap: 3px;
+  height: 56px;
+  padding: 0 2px;
+  border-bottom: 1px solid var(--line-strong);
+  /* the flat dotted line a quiet trace would draw */
+  background: linear-gradient(to right, var(--line-strong) 50%, transparent 50%) bottom / 6px 1px repeat-x;
+}
+
+.rhythm__day {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 3px 3px 0 0;
+  cursor: pointer;
+}
+
+.rhythm__day:disabled {
+  cursor: default;
+}
+
+.rhythm__bar {
+  display: block;
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+  transition: transform 120ms ease-out, opacity 120ms;
+  transform-origin: bottom;
+}
+
+.rhythm__day--mild .rhythm__bar { background: var(--mild); }
+.rhythm__day--moderate .rhythm__bar { background: var(--moderate); }
+.rhythm__day--severe .rhythm__bar { background: var(--severe); }
+
+button.rhythm__day:not(:disabled):hover .rhythm__bar {
+  transform: scaleY(1.06);
+}
+
+.rhythm__strip:has(.is-selected) .rhythm__day:not(.is-selected) .rhythm__bar {
+  opacity: 0.35;
+}
+
+.rhythm__day.is-selected {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink);
+}
+
+.rhythm__axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rhythm__bar { transition: none; }
+}
+
+.filter-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 8px 10px 8px 12px;
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
+  font-size: 13.5px;
+}
+
 /* ---------- Chart ---------- */
 
 .trend-chart {

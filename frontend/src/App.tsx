@@ -6,11 +6,13 @@ import { InsightAlerts } from './components/InsightAlerts'
 import { InsightList } from './components/InsightList'
 import { LazyTrendChart } from './components/LazyTrendChart'
 import { PatientSwitcher } from './components/PatientSwitcher'
+import { RhythmStrip } from './components/RhythmStrip'
 import { SymptomForm } from './components/SymptomForm'
 import { SymptomTable } from './components/SymptomTable'
 import { TrendSummary } from './components/TrendSummary'
 import { useHashView } from './hooks/useHashView'
 import { TREND_DAYS, usePatientData } from './hooks/usePatientData'
+import { formatLongDay, localDateKey } from './lib/format'
 import { DEFAULT_PATIENT_ID, isValidPatientId } from './lib/patient'
 import type { NewSymptom } from './types'
 
@@ -28,6 +30,7 @@ function initialPatientId(): string {
 export default function App() {
   const [patientId, setPatientId] = useState(initialPatientId)
   const [lastSavedId, setLastSavedId] = useState<number>()
+  const [selectedDay, setSelectedDay] = useState<string | null>(null)
   const [view, navigate] = useHashView()
   const { logs, trend, insights, addSymptom, reload } = usePatientData(patientId)
 
@@ -42,11 +45,13 @@ export default function App() {
   function changePatient(next: string) {
     setPatientId(next)
     setLastSavedId(undefined)
+    setSelectedDay(null)
   }
 
   async function handleSubmit(entry: NewSymptom) {
     const created = await addSymptom(entry)
     setLastSavedId(created.id)
+    setSelectedDay(null) // show the full log so the new entry is visible
     return created
   }
 
@@ -121,6 +126,9 @@ export default function App() {
               {trend.status === 'success' && (
                 <>
                   <TrendSummary trend={trend.data} />
+                  {trend.data.total_entries > 0 && (
+                    <RhythmStrip points={trend.data.points} selectedDay={selectedDay} onSelectDay={setSelectedDay} />
+                  )}
                   {trend.data.total_entries === 0 ? (
                     <div className="empty-state empty-state--chart">
                       <p className="empty-state__title">Nothing to chart yet</p>
@@ -169,7 +177,22 @@ export default function App() {
                   {logs.error.message}
                 </Alert>
               )}
-              {logs.status === 'success' && <SymptomTable logs={logs.data} highlightId={lastSavedId} />}
+              {logs.status === 'success' && selectedDay && (
+                <div className="filter-chip" role="status">
+                  <span>
+                    Showing <strong>{formatLongDay(selectedDay)}</strong> only
+                  </span>
+                  <button type="button" className="button button--secondary button--small" onClick={() => setSelectedDay(null)}>
+                    Show all entries
+                  </button>
+                </div>
+              )}
+              {logs.status === 'success' && (
+                <SymptomTable
+                  logs={selectedDay ? logs.data.filter((log) => localDateKey(log.timestamp) === selectedDay) : logs.data}
+                  highlightId={lastSavedId}
+                />
+              )}
             </section>
           </div>
         </main>
