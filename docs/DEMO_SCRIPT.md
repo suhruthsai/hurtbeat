@@ -16,6 +16,11 @@ http://localhost:5173 and http://127.0.0.1:8000/docs in two tabs.
 4. Stop the backend (Ctrl+C) and submit → error alert, input kept, "Try again".
    Restart the backend → Try again → saved.
 5. Back-date an entry with "Earlier" → it lands in its chronological position, not at the end.
+6. Insights panel: "Severity is down 32%" (the seeded treatment effect), most frequent symptom,
+   severe entries. Log "Chest pain when climbing stairs" → an urgent safety prompt appears.
+7. Click **Doctor report** → walk the page top to bottom, type a question for the doctor, then
+   Print → show the clean A4 preview ("Save as PDF").
+8. Narrow the window to phone width → the log restacks, nothing scrolls sideways.
 
 ## 3. Architecture (1.5 min) — show the README diagram
 - Layered backend: routes (thin) → schemas (validation) → repository (only SQL) → model.
@@ -30,6 +35,7 @@ http://localhost:5173 and http://127.0.0.1:8000/docs in two tabs.
    (SQLite drops timezones, and sorting must be chronological).
 3. `backend/app/repository.py`: `list_for_patient` orders by timestamp, then id.
 4. `backend/app/trends.py`: window in the patient's timezone; empty days are `None`, not 0.
+   `backend/app/insights.py`: each rule has a threshold and a minimum-data guard; red-flag alerts.
 5. `frontend/src/api/client.ts`: timeout via AbortController, mapping to error kinds, never showing 5xx text.
 6. `frontend/src/components/SymptomForm.tsx`: clears only after success; retry; double-submit guard.
 
@@ -38,5 +44,7 @@ http://localhost:5173 and http://127.0.0.1:8000/docs in two tabs.
   offsets, the parametrised invalid-input table, and the frontend network-failure + retry test.
 
 ## 6. Trade-offs and next steps (45 s)
+- Rule-based insights instead of an LLM: reproducible, testable, can't invent facts. An LLM could
+  later help with symptom grouping behind the same tested interface.
 - SQLite/create_all vs Postgres/Alembic; Python vs SQL aggregation; patient ID as an auth stand-in.
 - Next: authentication with patient-scoped queries, pagination, edit/delete with audit, clinician view, FHIR export.
