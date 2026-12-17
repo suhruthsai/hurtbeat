@@ -112,8 +112,11 @@ class SymptomCreatedResponse(BaseModel):
 
 class SymptomListResponse(BaseModel):
     patient_id: str
-    count: int
+    count: int = Field(description="Number of logs in this response")
     data: list[SymptomRead]
+    next_cursor: str | None = Field(
+        default=None, description="Pass as `after` to get the next page; null when there are no more logs."
+    )
 
 
 class TrendPoint(BaseModel):

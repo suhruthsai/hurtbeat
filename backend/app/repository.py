@@ -9,11 +9,12 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import SymptomLog
+from app.pagination import Cursor
 
 
 class DuplicateSymptomError(Exception):
@@ -72,16 +73,29 @@ class SymptomRepository:
         *,
         start: datetime | None = None,
         end: datetime | None = None,
+        after: Cursor | None = None,
+        limit: int | None = None,
     ) -> list[SymptomLog]:
         """Logs for one patient, oldest first. `start` is inclusive, `end` exclusive.
 
         `id` is a secondary sort key so the order is deterministic even if two
-        rows ever share a timestamp (e.g. data imported from elsewhere).
+        rows ever share a timestamp (e.g. data imported from elsewhere), and so
+        keyset paging (`after`) has a strict total order to resume from. The
+        (patient_id, timestamp) unique index serves both the filter and sort.
         """
         stmt = select(SymptomLog).where(SymptomLog.patient_id == patient_id)
         if start is not None:
             stmt = stmt.where(SymptomLog.timestamp >= start)
         if end is not None:
             stmt = stmt.where(SymptomLog.timestamp < end)
+        if after is not None:
+            stmt = stmt.where(
+                or_(
+                    SymptomLog.timestamp > after.timestamp,
+                    and_(SymptomLog.timestamp == after.timestamp, SymptomLog.id > after.id),
+                )
+            )
         stmt = stmt.order_by(SymptomLog.timestamp.asc(), SymptomLog.id.asc())
+        if limit is not None:
+            stmt = stmt.limit(limit)
         return list(self._session.scalars(stmt))

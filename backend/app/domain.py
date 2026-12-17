@@ -21,6 +21,15 @@ class InvalidTimezoneError(Exception):
         self.name = name
 
 
+class InvalidRangeError(Exception):
+    """`from` is not before `to`, or a bound has no timezone."""
+
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(message)
+        self.field = field
+        self.message = message
+
+
 class FutureTimestampError(Exception):
     """The symptom's timestamp is later than the current time allows."""
 

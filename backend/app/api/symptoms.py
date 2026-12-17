@@ -10,6 +10,8 @@ from fastapi import APIRouter, Depends, Header, Path, Query, Response, status
 
 from app import insights, trends
 from app.dependencies import get_clock, get_repository, get_timezone
+from app.domain import InvalidRangeError
+from app.pagination import Cursor
 from app.repository import SymptomRepository
 from app.services import log_symptom
 from app.schemas import (
@@ -78,15 +80,41 @@ def create_symptom(
     response_model=SymptomListResponse,
     responses=_ERRORS,
     summary="List a patient's symptom logs, oldest first",
+    description=(
+        "Without parameters, returns every log sorted ascending by timestamp. Optionally filter by "
+        "time (`from` inclusive, `to` exclusive, ISO 8601 with timezone) and page with `limit`; pass "
+        "the returned `next_cursor` as `after` to continue."
+    ),
 )
-def list_symptoms(patient_id: PatientIdPath, repo: Repo) -> SymptomListResponse:
+def list_symptoms(
+    patient_id: PatientIdPath,
+    repo: Repo,
+    start: Annotated[datetime | None, Query(alias="from", examples=["2026-11-01T00:00:00Z"])] = None,
+    end: Annotated[datetime | None, Query(alias="to", examples=["2026-12-01T00:00:00Z"])] = None,
+    limit: Annotated[int | None, Query(ge=1, le=500)] = None,
+    after: Annotated[str | None, Query(max_length=200, description="Cursor from a previous page")] = None,
+) -> SymptomListResponse:
     # An unknown patient is not an error: there is no patient registry, and
     # "no logs yet" is a normal state for a new patient.
-    logs = repo.list_for_patient(patient_id)
+    for field, bound in (("from", start), ("to", end)):
+        if bound is not None and bound.tzinfo is None:
+            raise InvalidRangeError(field, f"'{field}' must include a timezone (e.g. 'Z').")
+    if start is not None and end is not None and start >= end:
+        raise InvalidRangeError("to", "'to' must be later than 'from'.")
+
+    cursor = Cursor.decode(after) if after is not None else None
+    # Fetch one extra row to know whether another page exists.
+    rows = repo.list_for_patient(
+        patient_id, start=start, end=end, after=cursor, limit=None if limit is None else limit + 1
+    )
+    has_more = limit is not None and len(rows) > limit
+    page = rows[:limit] if has_more else rows
+    last = page[-1] if has_more and page else None
     return SymptomListResponse(
         patient_id=patient_id,
-        count=len(logs),
-        data=[SymptomRead.model_validate(log) for log in logs],
+        count=len(page),
+        data=[SymptomRead.model_validate(log) for log in page],
+        next_cursor=Cursor(last.timestamp, last.id).encode() if last else None,
     )
 
 

@@ -17,7 +17,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.domain import FutureTimestampError, InvalidTimezoneError
+from app.domain import FutureTimestampError, InvalidRangeError, InvalidTimezoneError
+from app.pagination import InvalidCursorError
 from app.repository import DuplicateSymptomError
 from app.services import IdempotencyConflictError
 from app.schemas import ErrorBody, ErrorDetail, ErrorResponse
@@ -42,6 +43,8 @@ _FIELD_SPECIFIC: dict[tuple[str, str], str] = {
         "Patient ID must be 1-64 characters: letters, digits, '-' or '_'."
     ),
     ("days", "greater_than_equal"): "days must be between 1 and 365.",
+    ("limit", "greater_than_equal"): "limit must be between 1 and 500.",
+    ("limit", "less_than_equal"): "limit must be between 1 and 500.",
     ("days", "less_than_equal"): "days must be between 1 and 365.",
     ("body_area", "literal_error"): "Choose a body area from the map, or leave it empty.",
     ("Idempotency-Key", "string_pattern_mismatch"): "Idempotency-Key must be 8-64 letters, digits, '-' or '_'.",
@@ -92,6 +95,24 @@ def register_error_handlers(app: FastAPI) -> None:
             "validation_error",
             "Some of the information provided is not valid.",
             [ErrorDetail(field="tz", message=f"Unknown timezone '{exc.name}'.")],
+        )
+
+    @app.exception_handler(InvalidCursorError)
+    async def _cursor(_: Request, __: InvalidCursorError) -> JSONResponse:
+        return error_response(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "validation_error",
+            "Some of the information provided is not valid.",
+            [ErrorDetail(field="after", message="This page cursor is not valid. Start again without 'after'.")],
+        )
+
+    @app.exception_handler(InvalidRangeError)
+    async def _range(_: Request, exc: InvalidRangeError) -> JSONResponse:
+        return error_response(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "validation_error",
+            "Some of the information provided is not valid.",
+            [ErrorDetail(field=exc.field, message=exc.message)],
         )
 
     @app.exception_handler(FutureTimestampError)

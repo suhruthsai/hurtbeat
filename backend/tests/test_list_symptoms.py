@@ -48,7 +48,7 @@ def test_patient_without_logs_gets_empty_list(client: TestClient) -> None:
     response = client.get("/api/patients/new-patient/symptoms")
 
     assert response.status_code == 200
-    assert response.json() == {"patient_id": "new-patient", "count": 0, "data": []}
+    assert response.json() == {"patient_id": "new-patient", "count": 0, "data": [], "next_cursor": None}
 
 
 def test_invalid_patient_id_in_path_returns_422(client: TestClient) -> None:
