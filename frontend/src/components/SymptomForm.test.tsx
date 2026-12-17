@@ -4,10 +4,12 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { ApiError, MESSAGES } from '../api/client'
 import { makeLog } from '../test/fixtures'
-import type { NewSymptom, SymptomLog } from '../types'
-import { SymptomForm } from './SymptomForm'
+import type { SymptomLog } from '../types'
+import { SymptomForm, type SubmitOutcome, type TimedEntry } from './SymptomForm'
 
-function setup(onSubmit = vi.fn<(entry: NewSymptom) => Promise<SymptomLog>>()) {
+const saved = (log: SymptomLog): SubmitOutcome => ({ status: 'saved', log })
+
+function setup(onSubmit = vi.fn<(entry: TimedEntry, key: string) => Promise<SubmitOutcome>>()) {
   const user = userEvent.setup()
   render(<SymptomForm patientId="patient-001" onSubmit={onSubmit} />)
   const description = screen.getByLabelText(/what are you experiencing/i)
@@ -18,13 +20,16 @@ function setup(onSubmit = vi.fn<(entry: NewSymptom) => Promise<SymptomLog>>()) {
 describe('SymptomForm', () => {
   it('submits a trimmed entry for the current patient', async () => {
     const { user, onSubmit, description, save } = setup()
-    onSubmit.mockResolvedValue(makeLog({ id: 7, description: 'Sore throat', severity: 3 }))
+    onSubmit.mockResolvedValue(saved(makeLog({ id: 7, description: 'Sore throat', severity: 3 })))
 
     await user.type(description, '  Sore throat  ')
     await user.click(screen.getByRole('radio', { name: /^3 —/ }))
     await user.click(save)
 
-    expect(onSubmit).toHaveBeenCalledWith({ patient_id: 'patient-001', description: 'Sore throat', severity: 3 })
+    expect(onSubmit).toHaveBeenCalledWith(
+      { patient_id: 'patient-001', description: 'Sore throat', severity: 3, timestamp: expect.any(String) },
+      expect.stringMatching(/^[0-9a-f-]{32,36}$/),
+    )
     expect(await screen.findByText(/logged “sore throat”/i)).toBeInTheDocument()
     expect(description).toHaveValue('')
 
@@ -48,7 +53,7 @@ describe('SymptomForm', () => {
     const { user, onSubmit, description, save } = setup()
     onSubmit
       .mockRejectedValueOnce(new ApiError('network', MESSAGES.network))
-      .mockResolvedValueOnce(makeLog({ description: 'Nausea' }))
+      .mockResolvedValueOnce(saved(makeLog({ description: 'Nausea' })))
 
     await user.type(description, 'Nausea')
     await user.click(screen.getByRole('radio', { name: /^6 —/ }))
@@ -62,6 +67,10 @@ describe('SymptomForm', () => {
     await user.click(screen.getByRole('button', { name: /try again/i }))
 
     expect(onSubmit).toHaveBeenCalledTimes(2)
+    // The retry is the same submission: same idempotency key and timestamp.
+    const [first, retry] = onSubmit.mock.calls
+    expect(retry![1]).toBe(first![1])
+    expect(retry![0].timestamp).toBe(first![0].timestamp)
     expect(await screen.findByText(/logged “nausea”/i)).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
@@ -111,7 +120,7 @@ describe('SymptomForm', () => {
 
   it('sends an explicit timestamp for back-dated entries', async () => {
     const { user, onSubmit, description, save } = setup()
-    onSubmit.mockResolvedValue(makeLog())
+    onSubmit.mockResolvedValue(saved(makeLog()))
 
     await user.type(description, 'Dizziness')
     await user.click(screen.getByRole('radio', { name: /^4 —/ }))
@@ -127,7 +136,7 @@ describe('SymptomForm', () => {
 
   it('includes the chosen body area, and omits it when none is chosen', async () => {
     const { user, onSubmit, description, save } = setup()
-    onSubmit.mockResolvedValue(makeLog())
+    onSubmit.mockResolvedValue(saved(makeLog()))
 
     await user.type(description, 'Lower back ache')
     await user.click(screen.getByRole('radio', { name: /^5 —/ }))
@@ -137,5 +146,48 @@ describe('SymptomForm', () => {
     expect(onSubmit.mock.calls[0]![0]).toMatchObject({ body_area: 'lower_back' })
     // reset after saving
     expect(await screen.findByRole('radio', { name: 'Not specified' })).toBeChecked()
+  })
+
+  it('uses a new key once the draft is edited after a failure', async () => {
+    const { user, onSubmit, description, save } = setup()
+    onSubmit.mockRejectedValueOnce(new ApiError('network', MESSAGES.network)).mockResolvedValueOnce(saved(makeLog()))
+
+    await user.type(description, 'Cough')
+    await user.click(screen.getByRole('radio', { name: /^3 —/ }))
+    await user.click(save)
+    await screen.findByRole('alert')
+    await user.type(description, ' at night') // now a different entry
+    await user.click(save)
+
+    const [first, second] = onSubmit.mock.calls
+    expect(second![1]).not.toBe(first![1])
+  })
+
+  it('confirms when an entry was kept on the device, and clears the form', async () => {
+    const { user, onSubmit, description, save } = setup()
+    onSubmit.mockResolvedValue({ status: 'queued', error: new ApiError('network', MESSAGES.network) })
+
+    await user.type(description, 'Wheezing')
+    await user.click(screen.getByRole('radio', { name: /^6 —/ }))
+    await user.click(save)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Couldn’t reach Hurtbeat: saved on this device')
+    expect(alert).toHaveTextContent('sent automatically when the connection is back')
+    expect(description).toHaveValue('')
+  })
+
+  it('sends the time Save was pressed for "Just now" entries', async () => {
+    const { user, onSubmit, description, save } = setup()
+    onSubmit.mockResolvedValue(saved(makeLog()))
+    const before = Date.now()
+
+    await user.type(description, 'Hiccups')
+    await user.click(screen.getByRole('radio', { name: /^1 —/ }))
+    await user.click(save)
+
+    const sentAt = Date.parse(onSubmit.mock.calls[0]![0].timestamp)
+    expect(sentAt).toBeGreaterThanOrEqual(before - 1000)
+    expect(sentAt).toBeLessThanOrEqual(Date.now())
   })
 })

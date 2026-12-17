@@ -1,24 +1,28 @@
 import { useEffect, useState } from 'react'
 
+import { ApiError } from './api/client'
+
 import { Alert } from './components/Alert'
 import { DoctorReport } from './components/DoctorReport'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { InsightAlerts } from './components/InsightAlerts'
 import { InsightList } from './components/InsightList'
 import { LazyTrendChart } from './components/LazyTrendChart'
+import { OutboxBanner } from './components/OutboxBanner'
 import { PatientSwitcher } from './components/PatientSwitcher'
 import { RhythmStrip } from './components/RhythmStrip'
-import { SymptomForm } from './components/SymptomForm'
+import { SymptomForm, type SubmitOutcome, type TimedEntry } from './components/SymptomForm'
 import { SymptomTable } from './components/SymptomTable'
 import { ThemeToggle } from './components/ThemeToggle'
 import { TrendSummary } from './components/TrendSummary'
 import { useHashView } from './hooks/useHashView'
+import { useOnlineStatus } from './hooks/useOnlineStatus'
+import { useOutbox } from './hooks/useOutbox'
 import { ThemeContext, useTheme } from './hooks/useTheme'
 import { TREND_DAYS, usePatientData } from './hooks/usePatientData'
 import { formatLongDay, localDateKey } from './lib/format'
 import { recentSymptoms } from './lib/recent'
 import { DEFAULT_PATIENT_ID, isValidPatientId } from './lib/patient'
-import type { NewSymptom } from './types'
 
 const STORAGE_KEY = 'hurtbeat.patientId'
 
@@ -37,7 +41,9 @@ export default function App() {
   const [selectedDay, setSelectedDay] = useState<string | null>(null)
   const [view, navigate] = useHashView()
   const { theme, toggle: toggleTheme } = useTheme()
-  const { logs, trend, insights, addSymptom, reload } = usePatientData(patientId)
+  const { logs, trend, insights, addSymptom, acceptSaved, reload } = usePatientData(patientId)
+  const outbox = useOutbox(patientId, acceptSaved)
+  const online = useOnlineStatus()
 
   useEffect(() => {
     try {
@@ -53,11 +59,26 @@ export default function App() {
     setSelectedDay(null)
   }
 
-  async function handleSubmit(entry: NewSymptom) {
-    const created = await addSymptom(entry)
-    setLastSavedId(created.id)
-    setSelectedDay(null) // show the full log so the new entry is visible
-    return created
+  async function handleSubmit(entry: TimedEntry, idempotencyKey: string): Promise<SubmitOutcome> {
+    try {
+      const created = await addSymptom(entry, idempotencyKey)
+      setLastSavedId(created.id)
+      setSelectedDay(null) // show the full log so the new entry is visible
+      return { status: 'saved', log: created }
+    } catch (error) {
+      // Unreachable or failing server: keep the entry on the device and send it
+      // later with the same key, so it can never be saved twice.
+      if (error instanceof ApiError && error.retryable) {
+        try {
+          outbox.add(idempotencyKey, entry)
+          setSelectedDay(null)
+          return { status: 'queued', error }
+        } catch {
+          // Storage unavailable (e.g. private mode, full): fall back to the form's error + retry.
+        }
+      }
+      throw error
+    }
   }
 
   const retry = (
@@ -124,6 +145,7 @@ export default function App() {
             </section>
 
             <div className="layout__main">
+              <OutboxBanner online={online} items={outbox.items} syncing={outbox.syncing} onSyncNow={() => void outbox.syncNow()} />
               {insights.status === 'success' && <InsightAlerts alerts={insights.data.alerts} />}
 
               <section className="panel" aria-labelledby="trend-heading">
@@ -187,7 +209,8 @@ export default function App() {
                   </h2>
                   {logs.status === 'success' && (
                     <span className="panel__meta">
-                      {logs.data.length} {logs.data.length === 1 ? 'entry' : 'entries'} · oldest first
+                      {logs.data.length} {logs.data.length === 1 ? 'entry' : 'entries'}
+                      {outbox.items.length > 0 && ` · ${outbox.items.length} on this device`} · oldest first
                     </span>
                   )}
                 </div>
@@ -212,6 +235,13 @@ export default function App() {
                     <SymptomTable
                       logs={selectedDay ? logs.data.filter((log) => localDateKey(log.timestamp) === selectedDay) : logs.data}
                       highlightId={lastSavedId}
+                      pending={
+                        selectedDay
+                          ? outbox.items.filter((item) => localDateKey(item.entry.timestamp) === selectedDay)
+                          : outbox.items
+                      }
+                      onRetry={outbox.retry}
+                      onDiscard={outbox.discard}
                     />
                   </ErrorBoundary>
                 )}

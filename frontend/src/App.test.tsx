@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -69,8 +69,21 @@ describe('App', () => {
     expect(await screen.findByRole('cell', { name: 'Morning headache' })).toBeInTheDocument()
   })
 
-  it('reports a failed submission caused by the network', async () => {
-    serve({ create: () => Promise.reject(new TypeError('Failed to fetch')) })
+  it('keeps an entry on the device when the network fails, then sends it with the same key', async () => {
+    let networkUp = false
+    const posts: { key: string | null; body: Record<string, unknown> }[] = []
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (init?.method === 'POST') {
+        posts.push({ key: new Headers(init.headers).get('Idempotency-Key'), body: JSON.parse(String(init.body)) })
+        if (!networkUp) throw new TypeError('Failed to fetch')
+        const body = posts.at(-1)!.body
+        return jsonResponse({ message: 'Symptom logged successfully.', data: makeLog({ id: 99, ...body }) }, 201)
+      }
+      if (url.includes('/symptoms/trend')) return jsonResponse(makeTrend())
+      if (url.includes('/insights')) return jsonResponse(makeInsights())
+      return jsonResponse({ patient_id: 'patient-001', count: 2, data: existing })
+    })
     const user = userEvent.setup()
     render(<App />)
     await screen.findByRole('cell', { name: 'Morning headache' })
@@ -79,8 +92,24 @@ describe('App', () => {
     await user.click(screen.getByRole('radio', { name: /^7 —/ }))
     await user.click(screen.getByRole('button', { name: /save entry/i }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn.t reach hurtbeat/i)
-    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(3) // header + 2, unchanged
+    // Requirement 5: an error message is shown, and the entry is safe on the device.
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Couldn’t reach Hurtbeat: saved on this device')
+    const pendingRow = screen.getByText('Waiting to send').closest('tr')!
+    expect(pendingRow).toHaveTextContent('Chills')
+    expect(within(screen.getByRole('table')).getAllByRole('row').at(-1)).toBe(pendingRow) // newest, at the bottom
+    expect(window.localStorage.getItem('hurtbeat.outbox.patient-001')).toContain('Chills')
+
+    // Connection returns: the outbox sends the same submission again.
+    networkUp = true
+    window.dispatchEvent(new Event('online'))
+
+    await waitFor(() => expect(screen.queryByText('Waiting to send')).not.toBeInTheDocument())
+    expect(screen.getByRole('cell', { name: 'Chills' })).toBeInTheDocument()
+    expect(posts).toHaveLength(2)
+    expect(posts[1]!.key).toBe(posts[0]!.key)
+    expect(posts[1]!.body).toEqual(posts[0]!.body)
+    expect(window.localStorage.getItem('hurtbeat.outbox.patient-001')).toBeNull()
   })
 
   it('switches patient, remembers the choice and loads that patient\'s data', async () => {

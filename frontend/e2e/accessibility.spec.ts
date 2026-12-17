@@ -25,7 +25,8 @@ test.describe('accessibility', () => {
 
   test('dashboard with data, insights and an alert', async ({ page }) => {
     await logSymptom(page, 'Chest pain when climbing stairs', 8)
-    await logSymptom(page, 'Headache', 7)
+    await logSymptom(page, 'Headache', 5)
+    await logSymptom(page, 'Mild ache', 2) // every severity badge colour gets checked
     await expect(page.getByRole('figure')).toBeVisible()
     await expectNoViolations(page)
   })

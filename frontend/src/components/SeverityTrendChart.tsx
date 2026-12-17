@@ -30,7 +30,7 @@ function chartColors() {
     line: read('--accent') || '#0d5c63',
     grid: read('--line') || '#e3e6ea',
     axis: read('--ink-3') || '#5c6470',
-    mild: read('--mild') || '#2f7d4f',
+    mild: read('--mild') || '#2a7347',
     moderate: read('--moderate') || '#9a6206',
     severe: read('--severe') || '#b42318',
     bandOpacity,

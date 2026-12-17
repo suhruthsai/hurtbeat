@@ -25,8 +25,13 @@ export const symptomsApi = {
     return { ...res, data: res.data.map(normalizeLog) }
   },
 
-  async create(entry: NewSymptom): Promise<SymptomCreatedResponse> {
-    const res = await request<SymptomCreatedResponse>('/api/symptoms', { method: 'POST', json: entry })
+  /** `idempotencyKey` makes retries safe: the server returns the original entry instead of a duplicate. */
+  async create(entry: NewSymptom, { idempotencyKey }: { idempotencyKey?: string } = {}): Promise<SymptomCreatedResponse> {
+    const res = await request<SymptomCreatedResponse>('/api/symptoms', {
+      method: 'POST',
+      json: entry,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    })
     return { ...res, data: normalizeLog(res.data) }
   },
 

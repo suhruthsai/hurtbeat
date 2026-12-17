@@ -4,8 +4,7 @@ import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { RecentSymptom } from '../lib/recent'
-import type { NewSymptom, SymptomLog } from '../types'
-import { SymptomForm } from './SymptomForm'
+import { SymptomForm, type SubmitOutcome, type TimedEntry } from './SymptomForm'
 
 /** Minimal fake of the browser's SpeechRecognition. */
 class FakeRecognition {
@@ -28,7 +27,7 @@ class FakeRecognition {
 }
 
 function setup(recent: RecentSymptom[] = []) {
-  const onSubmit = vi.fn<(entry: NewSymptom) => Promise<SymptomLog>>()
+  const onSubmit = vi.fn<(entry: TimedEntry, key: string) => Promise<SubmitOutcome>>()
   render(<SymptomForm patientId="patient-001" onSubmit={onSubmit} recentSymptoms={recent} />)
   return { user: userEvent.setup(), description: screen.getByRole('textbox', { name: /what are you experiencing/i }) }
 }

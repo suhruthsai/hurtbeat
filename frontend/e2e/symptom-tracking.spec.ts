@@ -79,27 +79,50 @@ test.describe('submission failures', () => {
     await openPatient(page, uniquePatientId())
   })
 
-  test('a network failure is reported, input is kept, and retry succeeds', async ({ page }) => {
-    await page.route('**/api/symptoms', (route) => route.abort('internetdisconnected'))
-
+  test('offline: the entry waits on the device, then syncs when the connection returns', async ({ page, context }) => {
+    await context.setOffline(true)
     await fillSymptom(page, 'Dizziness when standing', 6)
     await page.getByRole('button', { name: 'Save entry' }).click()
 
-    const alert = page.getByRole('alert')
-    await expect(alert).toContainText('Couldn’t save your entry')
-    await expect(alert).toContainText('couldn\'t reach Hurtbeat')
-    await expect(descriptionField(page)).toHaveValue('Dizziness when standing')
-    await expect(page.getByRole('radio', { name: /^6 —/ })).toBeChecked()
-    await expect(page.getByText('No symptoms logged yet')).toBeVisible()
+    // Requirement 5: an error message, and nothing lost.
+    await expect(page.getByRole('alert')).toContainText('Couldn’t reach Hurtbeat: saved on this device')
+    await expect(page.getByRole('status').filter({ hasText: 'You’re offline' })).toContainText('1 entry saved on this device')
+    const row = page.locator('.log-table tbody tr').last()
+    await expect(row).toContainText('Dizziness when standing')
+    await expect(row).toContainText('Waiting to send')
 
-    await page.unroute('**/api/symptoms')
-    await alert.getByRole('button', { name: 'Try again' }).click()
+    await context.setOffline(false)
 
-    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(page.getByText('Waiting to send', { exact: true })).toHaveCount(0)
+    await page.reload()
     await expect(tableDescriptions(page)).toHaveText(['Dizziness when standing'])
   })
 
-  test('a server error is reported with a retry option and nothing is added', async ({ page }) => {
+  test('a lost response is never saved twice (idempotency key)', async ({ page }) => {
+    // The server stores the entry, but the browser never receives the reply.
+    let lostOnce = false
+    await page.route('**/api/symptoms', async (route) => {
+      if (!lostOnce && route.request().method() === 'POST') {
+        lostOnce = true
+        await route.fetch() // reaches the real server, which saves it
+        await route.abort('connectionreset')
+        return
+      }
+      await route.continue()
+    })
+
+    await fillSymptom(page, 'Throbbing headache', 7)
+    await page.getByRole('button', { name: 'Save entry' }).click()
+    await expect(page.getByRole('alert')).toContainText('saved on this device')
+
+    await page.getByRole('button', { name: 'Send now' }).click()
+    await expect(page.getByText('Waiting to send', { exact: true })).toHaveCount(0)
+
+    await page.reload()
+    await expect(tableDescriptions(page)).toHaveText(['Throbbing headache']) // exactly one
+  })
+
+  test('a server error keeps the entry on the device until the server recovers', async ({ page }) => {
     await page.route('**/api/symptoms', (route) =>
       route.fulfill({ status: 500, contentType: 'text/html', body: '<h1>Internal Server Error</h1>' }),
     )
@@ -107,10 +130,14 @@ test.describe('submission failures', () => {
     await fillSymptom(page, 'Chest tightness', 7)
     await page.getByRole('button', { name: 'Save entry' }).click()
 
-    const alert = page.getByRole('alert')
-    await expect(alert).toContainText('The server ran into a problem and nothing was saved.')
-    await expect(alert.getByRole('button', { name: 'Try again' })).toBeVisible()
-    await expect(page.getByText('No symptoms logged yet')).toBeVisible()
+    await expect(page.getByRole('alert').first()).toContainText('The server had a problem: saved on this device')
+    await expect(page.locator('.log-table tbody tr').last()).toContainText('Waiting to send')
+
+    await page.unroute('**/api/symptoms')
+    await page.getByRole('button', { name: 'Send now' }).click()
+
+    await expect(page.getByText('Waiting to send', { exact: true })).toHaveCount(0)
+    await expect(tableDescriptions(page)).toHaveText(['Chest tightness'])
   })
 
   test('a slow server does not allow double submission', async ({ page }) => {

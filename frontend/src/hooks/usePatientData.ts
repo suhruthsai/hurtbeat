@@ -100,21 +100,29 @@ export function usePatientData(patientId: string) {
   const trend = currentOrStale(trendState, summaryKey, patientId)
   const insights = currentOrStale(insightsState, summaryKey, patientId)
 
-  const addSymptom = useCallback(async (entry: NewSymptom): Promise<SymptomLog> => {
-    const { data: created } = await symptomsApi.create(entry)
+  /** Show a log the server has confirmed (from the form or the outbox) and refresh summaries. */
+  const acceptSaved = useCallback((created: SymptomLog) => {
     setLogsState((previous) =>
       previous?.resource.status === 'success' && previous.patientId === created.patient_id
         ? { ...previous, resource: { status: 'success', data: insertChronologically(previous.resource.data, created) } }
         : previous,
     )
     setSummaryVersion((v) => v + 1)
-    return created
   }, [])
+
+  const addSymptom = useCallback(
+    async (entry: NewSymptom, idempotencyKey?: string): Promise<SymptomLog> => {
+      const { data: created } = await symptomsApi.create(entry, { idempotencyKey })
+      acceptSaved(created)
+      return created
+    },
+    [acceptSaved],
+  )
 
   const reload = useCallback(() => {
     setLogsVersion((v) => v + 1)
     setSummaryVersion((v) => v + 1)
   }, [])
 
-  return { logs, trend, insights, addSymptom, reload }
+  return { logs, trend, insights, addSymptom, acceptSaved, reload }
 }

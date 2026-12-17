@@ -2,6 +2,7 @@ import { useId, useRef, useState, type FormEvent } from 'react'
 
 import { ApiError, MESSAGES } from '../api/client'
 import { useDictation } from '../hooks/useDictation'
+import { newRequestKey } from '../lib/ids'
 import type { RecentSymptom } from '../lib/recent'
 import { formatTime, fromDateTimeLocalValue, toDateTimeLocalValue } from '../lib/format'
 import {
@@ -15,9 +16,19 @@ import { Alert } from './Alert'
 import { BodyMap } from './BodyMap'
 import { SeverityScale } from './SeverityScale'
 
+/** What happened to a submission: confirmed by the server, or kept on the device to send later. */
+export type SubmitOutcome = { status: 'saved'; log: SymptomLog } | { status: 'queued'; error: ApiError }
+
+export type TimedEntry = NewSymptom & { timestamp: string }
+
 interface SymptomFormProps {
   patientId: string
-  onSubmit: (entry: NewSymptom) => Promise<SymptomLog>
+  /**
+   * Receives the entry and its idempotency key. The key (and timestamp) stay
+   * the same when the patient retries the same draft, so a retry after a lost
+   * response can never be saved twice.
+   */
+  onSubmit: (entry: TimedEntry, idempotencyKey: string) => Promise<SubmitOutcome>
   /** The patient's recent distinct symptoms, offered as one-tap chips. */
   recentSymptoms?: RecentSymptom[]
 }
@@ -26,6 +37,7 @@ type SubmitState =
   | { status: 'idle' }
   | { status: 'submitting' }
   | { status: 'saved'; log: SymptomLog }
+  | { status: 'queued'; error: ApiError }
   | { status: 'failed'; error: ApiError }
 
 export function SymptomForm({ patientId, onSubmit, recentSymptoms = [] }: SymptomFormProps) {
@@ -39,13 +51,15 @@ export function SymptomForm({ patientId, onSubmit, recentSymptoms = [] }: Sympto
   const [occurredAt, setOccurredAt] = useState(() => toDateTimeLocalValue(new Date()))
   const [errors, setErrors] = useState<SymptomFormErrors>({})
   const [submit, setSubmit] = useState<SubmitState>({ status: 'idle' })
+  // The current draft's attempt: reused by retries, replaced when the draft changes.
+  const attempt = useRef<{ fingerprint: string; key: string; timestamp: string } | null>(null)
 
   const submitting = submit.status === 'submitting'
 
   function changeDescription(value: string) {
     setDescription(value)
     // Starting a new entry: the previous "Logged …" confirmation is stale.
-    if (submit.status === 'saved') setSubmit({ status: 'idle' })
+    if (submit.status === 'saved' || submit.status === 'queued') setSubmit({ status: 'idle' })
   }
 
   const dictation = useDictation((text) => {
@@ -71,22 +85,33 @@ export function SymptomForm({ patientId, onSubmit, recentSymptoms = [] }: Sympto
       return
     }
 
+    const fingerprint = JSON.stringify([description.trim(), severity, bodyArea, when?.toISOString() ?? null])
+    if (attempt.current?.fingerprint !== fingerprint) {
+      // A new or edited draft: new key, and "now" means when Save was first pressed.
+      attempt.current = { fingerprint, key: newRequestKey(), timestamp: (when ?? new Date()).toISOString() }
+    }
+    const { key, timestamp } = attempt.current
+
     setSubmit({ status: 'submitting' })
     try {
-      const log = await onSubmit({
-        patient_id: patientId,
-        description: description.trim(),
-        severity,
-        ...(when ? { timestamp: when.toISOString() } : {}),
-        ...(bodyArea ? { body_area: bodyArea } : {}),
-      })
-      // Clear only after the server confirms, so a failure never loses input.
+      const outcome = await onSubmit(
+        {
+          patient_id: patientId,
+          description: description.trim(),
+          severity,
+          timestamp,
+          ...(bodyArea ? { body_area: bodyArea } : {}),
+        },
+        key,
+      )
+      // Clear only once the entry is safe (on the server, or kept on the device).
+      attempt.current = null
       setDescription('')
       setSeverity(null)
       setBodyArea(null)
       setBackdate(false)
       setOccurredAt(toDateTimeLocalValue(new Date()))
-      setSubmit({ status: 'saved', log })
+      setSubmit(outcome.status === 'saved' ? { status: 'saved', log: outcome.log } : { status: 'queued', error: outcome.error })
       descriptionRef.current?.focus()
     } catch (error) {
       const apiError = error instanceof ApiError ? error : new ApiError('unknown', MESSAGES.unknown)
@@ -224,6 +249,16 @@ export function SymptomForm({ patientId, onSubmit, recentSymptoms = [] }: Sympto
           }
         >
           {submit.error.message}
+        </Alert>
+      )}
+      {submit.status === 'queued' && (
+        <Alert
+          tone="warning"
+          title={submit.error.kind === 'server' ? 'The server had a problem: saved on this device' : 'Couldn’t reach Hurtbeat: saved on this device'}
+        >
+          Your entry is kept on this device and will be sent automatically
+          {submit.error.kind === 'server' ? ' shortly' : ' when the connection is back'}. It is shown in your log as “Waiting
+          to send”.
         </Alert>
       )}
       {submit.status === 'saved' && (

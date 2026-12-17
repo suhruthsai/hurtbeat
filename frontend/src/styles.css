@@ -15,7 +15,7 @@
   --accent-soft: #e7f0f1;
   --focus: #1a73e8;
 
-  --mild: #2f7d4f;
+  --mild: #2a7347; /* 5.1:1 on --mild-soft (was 4.48:1, just under AA) */
   --mild-soft: #e9f4ed;
   --moderate: #9a6206;
   --moderate-soft: #fcf2de;
@@ -1239,6 +1239,62 @@ th.log-table__severity {
   .table-scroll {
     max-height: 520px;
   }
+}
+
+/* ---------- Offline / sync ---------- */
+
+.sync-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  font-size: 13.5px;
+}
+
+.sync-banner--offline {
+  border-color: var(--moderate-line);
+  background: var(--moderate-soft);
+}
+
+.sync-banner .button {
+  margin-left: auto;
+}
+
+.sync-banner__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.sync-banner--offline .sync-banner__dot {
+  background: var(--moderate);
+}
+
+.log-table tr.is-pending td {
+  background: repeating-linear-gradient(135deg, transparent 0 6px, var(--surface-2) 6px 12px);
+}
+
+.sync-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--moderate-soft);
+  color: var(--moderate);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sync-chip--failed {
+  background: var(--severe-soft);
+  color: var(--severe);
 }
 
 /* ---------- Empty & loading states ---------- */
