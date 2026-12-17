@@ -132,8 +132,10 @@ def severity_trend(
     days: Annotated[int, Query(ge=1, le=365)] = 30,
 ) -> SeverityTrendResponse:
     window = trends.trend_window(now.astimezone(timezone.utc), days, zone)
-    logs = repo.list_for_patient(patient_id, start=window.start_utc, end=window.end_utc)
-    points = trends.daily_averages(logs, window, zone)
+    # Include the week before the window so the first day's rolling average is complete.
+    with_history = repo.list_for_patient(patient_id, start=window.history_start_utc, end=window.end_utc)
+    logs = [log for log in with_history if log.timestamp >= window.start_utc]
+    points = trends.daily_averages(with_history, window, zone)
     return SeverityTrendResponse(
         patient_id=patient_id,
         timezone=zone.key,
@@ -143,7 +145,14 @@ def severity_trend(
         overall_average=trends.overall_average(logs),
         total_entries=len(logs),
         points=[
-            TrendPoint(date=p.day, average_severity=p.average_severity, entry_count=p.entry_count)
+            TrendPoint(
+                date=p.day,
+                average_severity=p.average_severity,
+                entry_count=p.entry_count,
+                min_severity=p.min_severity,
+                max_severity=p.max_severity,
+                rolling_average_7d=p.rolling_average,
+            )
             for p in points
         ],
     )

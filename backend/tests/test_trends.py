@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.models import SymptomLog
-from app.trends import daily_averages, overall_average, trend_window
+from app.trends import ROLLING_DAYS, daily_averages, overall_average, trend_window
 from tests.conftest import FROZEN_NOW, make_payload
 
 UTC = ZoneInfo("UTC")
@@ -101,19 +101,35 @@ def test_trend_endpoint_returns_30_daily_points_by_default(client: TestClient) -
     assert len(body["points"]) == 30
     assert body["start_date"] == "2026-11-17"
     assert body["end_date"] == "2026-12-16"
-    assert body["points"][-1] == {"date": "2026-12-16", "average_severity": 7.0, "entry_count": 2}
+    assert body["points"][-1] == {
+        "date": "2026-12-16",
+        "average_severity": 7.0,
+        "entry_count": 2,
+        "min_severity": 6,
+        "max_severity": 8,
+        "rolling_average_7d": 7.0,
+    }
     assert body["overall_average"] == 7.0
     assert body["total_entries"] == 2
 
 
-def test_entries_older_than_window_are_excluded(client: TestClient) -> None:
-    client.post("/api/symptoms", json=make_payload(timestamp="2026-11-16T23:59:59Z", severity=10))
+def test_entries_older_than_window_feed_only_the_rolling_average(client: TestClient) -> None:
+    client.post("/api/symptoms", json=make_payload(timestamp="2026-11-10T12:00:00Z", severity=9))  # > 7 days back
+    client.post("/api/symptoms", json=make_payload(timestamp="2026-11-16T23:59:59Z", severity=10))  # day before window
     client.post("/api/symptoms", json=make_payload(timestamp="2026-11-17T00:00:00Z", severity=2))
 
     body = client.get("/api/patients/patient-001/symptoms/trend").json()
 
     assert body["total_entries"] == 1
-    assert body["points"][0] == {"date": "2026-11-17", "average_severity": 2.0, "entry_count": 1}
+    assert body["overall_average"] == 2.0
+    assert body["points"][0] == {
+        "date": "2026-11-17",
+        "average_severity": 2.0,
+        "entry_count": 1,
+        "min_severity": 2,
+        "max_severity": 2,
+        "rolling_average_7d": 6.0,  # (10 + 2) / 2: the look-back day counts, 10 Nov is too old
+    }
 
 
 def test_trend_for_patient_without_data(client: TestClient) -> None:
@@ -136,3 +152,56 @@ def test_invalid_trend_parameters_return_422(client: TestClient, query: str) -> 
 
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "validation_error"
+
+
+# --- daily range and rolling average ----------------------------------------
+
+def test_each_day_reports_its_range() -> None:
+    window = trend_window(FROZEN_NOW, 1, UTC)
+    logs = [_log("2026-12-16T01:00:00+00:00", 2), _log("2026-12-16T02:00:00+00:00", 9), _log("2026-12-16T03:00:00+00:00", 4)]
+
+    point = daily_averages(logs, window, UTC)[0]
+
+    assert (point.min_severity, point.max_severity, point.average_severity) == (2, 9, 5.0)
+
+
+def test_empty_days_have_no_range() -> None:
+    point = daily_averages([], trend_window(FROZEN_NOW, 1, UTC), UTC)[0]
+
+    assert (point.min_severity, point.max_severity, point.rolling_average) == (None, None, None)
+
+
+def test_rolling_average_covers_the_seven_days_ending_each_day() -> None:
+    window = trend_window(FROZEN_NOW, 10, UTC)  # 7 Dec .. 16 Dec
+    logs = [
+        _log("2026-12-07T08:00:00+00:00", 8),
+        _log("2026-12-10T08:00:00+00:00", 2),
+        _log("2026-12-10T09:00:00+00:00", 2),
+        _log("2026-12-14T08:00:00+00:00", 5),
+    ]
+
+    rolling = {p.day.isoformat(): p.rolling_average for p in daily_averages(logs, window, UTC)}
+
+    assert rolling["2026-12-07"] == 8.0
+    assert rolling["2026-12-10"] == 4.0  # entry-weighted: (8 + 2 + 2) / 3
+    assert rolling["2026-12-13"] == 4.0  # 7..13 Dec still includes the 7th
+    assert rolling["2026-12-14"] == 3.0  # 8..14 Dec: (2 + 2 + 5) / 3
+    assert rolling["2026-12-16"] == 3.0
+    assert ROLLING_DAYS == 7
+
+
+def test_rolling_average_is_none_after_a_quiet_week() -> None:
+    window = trend_window(FROZEN_NOW, 10, UTC)
+    rolling = [p.rolling_average for p in daily_averages([_log("2026-12-07T08:00:00+00:00", 6)], window, UTC)]
+
+    assert rolling[:7] == [6.0] * 7
+    assert rolling[7:] == [None, None, None]
+
+
+def test_history_start_is_local_midnight_six_days_before_even_across_dst() -> None:
+    # London moves clocks back on 25 Oct 2026; a fixed 144h offset would land at 23:00.
+    london = ZoneInfo("Europe/London")
+    window = trend_window(datetime(2026, 10, 30, 12, 0, tzinfo=timezone.utc), 1, london)
+
+    local = window.history_start_utc.astimezone(london)
+    assert (local.date().isoformat(), local.hour, local.minute) == ("2026-10-24", 0, 0)

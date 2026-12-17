@@ -123,6 +123,11 @@ class TrendPoint(BaseModel):
     date: date
     average_severity: float | None = Field(description="Mean severity that day; null when nothing was logged.")
     entry_count: int
+    min_severity: int | None = Field(default=None, description="Lowest score that day")
+    max_severity: int | None = Field(default=None, description="Highest score that day")
+    rolling_average_7d: float | None = Field(
+        default=None, description="Mean of all entries in the 7 days ending this day; null if none."
+    )
 
 
 class SeverityTrendResponse(BaseModel):
