@@ -52,6 +52,11 @@ export interface TrendPoint {
   /** null = nothing logged that day (not the same as "no symptoms"). */
   average_severity: number | null
   entry_count: number
+  /** Lowest / highest score that day (absent from APIs before this field existed). */
+  min_severity?: number | null
+  max_severity?: number | null
+  /** Mean of all entries in the 7 days ending this day. */
+  rolling_average_7d?: number | null
 }
 
 export interface SeverityTrend {

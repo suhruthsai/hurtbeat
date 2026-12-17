@@ -1053,6 +1053,72 @@ button.rhythm__day:not(:disabled):hover .rhythm__bar {
 .legend-swatch--moderate { background: var(--moderate-soft); border: 1px solid var(--moderate); }
 .legend-swatch--severe { background: var(--severe-soft); border: 1px solid var(--severe); }
 
+.trend-chart__toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: -4px 0 4px;
+  font-size: 12.5px;
+}
+
+.legend-key {
+  display: inline-block;
+  margin-left: 8px;
+}
+
+.legend-key:first-child {
+  margin-left: 0;
+}
+
+.legend-key--dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.legend-key--line {
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.legend-key--range {
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.25;
+}
+
+.trend-chart__sep {
+  width: 1px;
+  height: 12px;
+  margin: 0 4px 0 8px;
+  background: var(--line-strong);
+}
+
+.trend-table {
+  max-height: 260px;
+}
+
+.trend-table th[scope='row'] {
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  position: static;
+  background: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.trend-table .num,
+.trend-table th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .trend-chart__note {
   margin-left: auto;
 }
