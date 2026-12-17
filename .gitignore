@@ -12,6 +12,7 @@ htmlcov/
 # Local databases
 *.db
 *.sqlite3
+*.bak
 
 # Node / frontend
 node_modules/

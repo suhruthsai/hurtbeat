@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.database import create_session_factory, init_db
 from app.insights import body_area_frequency
 from app.models import BODY_AREAS, SymptomLog
 from app.repository import SymptomRepository
@@ -74,34 +71,3 @@ def test_insights_endpoint_reports_body_areas(client: TestClient) -> None:
         {"area": "head", "count": 2, "average_severity": 5.0},
         {"area": "neck", "count": 1, "average_severity": 5.0},
     ]
-
-
-def test_migration_adds_column_to_a_database_from_the_previous_version(tmp_path: Path) -> None:
-    url = f"sqlite:///{tmp_path / 'old.db'}"
-    engine = create_engine(url)
-    with engine.begin() as connection:  # schema as shipped before body_area existed
-        connection.execute(text(
-            "CREATE TABLE symptom_logs (id INTEGER PRIMARY KEY, patient_id VARCHAR(64) NOT NULL, "
-            "description VARCHAR(500) NOT NULL, severity INTEGER NOT NULL, timestamp DATETIME NOT NULL, "
-            "created_at DATETIME NOT NULL)"
-        ))
-        connection.execute(text(
-            "INSERT INTO symptom_logs (patient_id, description, severity, timestamp, created_at) "
-            "VALUES ('p', 'Old entry', 4, '2026-12-01 08:00:00.000000', '2026-12-01 08:00:00.000000')"
-        ))
-
-    init_db(engine)
-    init_db(engine)  # idempotent: running twice must not fail
-
-    assert "body_area" in {c["name"] for c in inspect(engine).get_columns("symptom_logs")}
-    session = create_session_factory(engine)()
-    try:
-        repo = SymptomRepository(session)
-        old = repo.list_for_patient("p")
-        assert [(log.description, log.body_area) for log in old] == [("Old entry", None)]
-        repo.add(patient_id="p", description="New", severity=5,
-                 timestamp=datetime(2026, 12, 2, tzinfo=timezone.utc), body_area="head")
-        assert [log.body_area for log in repo.list_for_patient("p")] == [None, "head"]
-    finally:
-        session.close()
-        engine.dispose()

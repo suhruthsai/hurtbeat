@@ -8,10 +8,15 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, create_engine, inspect, text
+from pathlib import Path
+
+from sqlalchemy import Connection, DateTime, create_engine, inspect
 from sqlalchemy.engine import Dialect, Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.types import TypeDecorator
+
+
+MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
 
 
 class Base(DeclarativeBase):
@@ -54,28 +59,36 @@ def create_session_factory(engine: Engine) -> sessionmaker[Session]:
 
 
 def init_db(engine: Engine) -> None:
-    """Create tables if they do not exist.
+    """Bring the database schema up to the latest Alembic migration.
 
-    A migration tool (Alembic) would replace this once the schema starts
-    evolving; for a single-table prototype it would be ceremony.
+    Runs on startup, so a fresh checkout or an older database "just works".
+    Databases created before Alembic was introduced (tables but no
+    `alembic_version`) are first stamped with the revision their schema
+    matches, then upgraded.
     """
-    from app import models  # noqa: F401  (register models on Base.metadata)
+    from alembic import command
+    from alembic.config import Config
 
-    Base.metadata.create_all(engine)
-    _add_missing_columns(engine)
+    config = Config()
+    config.set_main_option("script_location", str(MIGRATIONS_DIR))
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        legacy_revision = _revision_of_unversioned_schema(connection)
+        if legacy_revision is not None:
+            command.stamp(config, legacy_revision)
+        command.upgrade(config, "head")
 
 
-def _add_missing_columns(engine: Engine) -> None:
-    """Minimal forward-only migration for databases created before a column existed.
-
-    `create_all` never alters existing tables, so a database from an earlier
-    version would lack `body_area` and every query would fail. Adding a
-    nullable column is safe and keeps existing data. (SQLite can't add a CHECK
-    constraint with ALTER TABLE; the API validates the value, and new databases
-    get the constraint from `create_all`.) Alembic is the right tool once
-    migrations become more than additive.
-    """
-    columns = {column["name"] for column in inspect(engine).get_columns("symptom_logs")}
-    if "body_area" not in columns:
-        with engine.begin() as connection:
-            connection.execute(text("ALTER TABLE symptom_logs ADD COLUMN body_area VARCHAR(16)"))
+def _revision_of_unversioned_schema(connection: Connection) -> str | None:
+    """Which migration an un-versioned (pre-Alembic) database already matches."""
+    inspector = inspect(connection)
+    tables = set(inspector.get_table_names())
+    if "symptom_logs" not in tables or "alembic_version" in tables:
+        return None
+    columns = {column["name"] for column in inspector.get_columns("symptom_logs")}
+    checks = {check["name"] for check in inspector.get_check_constraints("symptom_logs")}
+    if "body_area" in columns and "ck_symptom_logs_body_area_known" in checks:
+        return "0002_body_area"
+    # Either the original schema, or body_area added without its constraint by
+    # the old startup step; 0002 handles both.
+    return "0001_initial"
