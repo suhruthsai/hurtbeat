@@ -44,7 +44,7 @@ describe('App', () => {
     const user = userEvent.setup()
     render(<App />)
 
-    expect(await screen.findByText('Morning headache')).toBeInTheDocument()
+    expect(await screen.findByRole('cell', { name: 'Morning headache' })).toBeInTheDocument()
 
     await user.type(screen.getByLabelText(/what are you experiencing/i), 'Nausea after lunch')
     await user.click(screen.getByRole('radio', { name: /^5 —/ }))
@@ -66,14 +66,14 @@ describe('App', () => {
     serve()
     await user.click(screen.getAllByRole('button', { name: /try again/i })[0]!)
 
-    expect(await screen.findByText('Morning headache')).toBeInTheDocument()
+    expect(await screen.findByRole('cell', { name: 'Morning headache' })).toBeInTheDocument()
   })
 
   it('reports a failed submission caused by the network', async () => {
     serve({ create: () => Promise.reject(new TypeError('Failed to fetch')) })
     const user = userEvent.setup()
     render(<App />)
-    await screen.findByText('Morning headache')
+    await screen.findByRole('cell', { name: 'Morning headache' })
 
     await user.type(screen.getByLabelText(/what are you experiencing/i), 'Chills')
     await user.click(screen.getByRole('radio', { name: /^7 —/ }))
@@ -87,13 +87,13 @@ describe('App', () => {
     serve()
     const user = userEvent.setup()
     render(<App />)
-    await screen.findByText('Morning headache')
+    await screen.findByRole('cell', { name: 'Morning headache' })
 
     await user.clear(screen.getByLabelText('Patient ID'))
     await user.type(screen.getByLabelText('Patient ID'), 'patient-002')
     await user.click(screen.getByRole('button', { name: 'Open' }))
 
-    await screen.findByText('Morning headache')
+    await screen.findByRole('cell', { name: 'Morning headache' })
     expect(window.localStorage.getItem('hurtbeat.patientId')).toBe('patient-002')
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/api/patients/patient-002/symptoms'))).toBe(true)
   })
@@ -150,7 +150,7 @@ describe('App', () => {
     serve({}, makeInsights({ total_entries: 2, days_logged: 2, start_date: '2026-11-01' }))
     const user = userEvent.setup()
     render(<App />)
-    await screen.findByText('Morning headache')
+    await screen.findByRole('cell', { name: 'Morning headache' })
 
     await user.click(screen.getByRole('button', { name: 'Doctor report' }))
 

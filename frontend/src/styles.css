@@ -401,6 +401,87 @@ button, input, textarea {
   color: var(--severe);
 }
 
+/* Label row with the dictation button */
+.field__label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dictate {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.dictate svg {
+  width: 14px;
+  height: 14px;
+}
+
+.dictate:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.dictate.is-listening {
+  color: var(--severe);
+  border-color: var(--severe-line);
+  background: var(--severe-soft);
+}
+
+.dictate.is-listening svg {
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dictate.is-listening svg { animation: none; }
+}
+
+/* One-tap recent symptoms */
+.recent {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.recent__label {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.recent__chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.recent__chip:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 /* Severity scale: ten native radios rendered as a segmented ruler. */
 
 .severity-scale__options {

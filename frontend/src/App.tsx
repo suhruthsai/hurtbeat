@@ -15,6 +15,7 @@ import { useHashView } from './hooks/useHashView'
 import { ThemeContext, useTheme } from './hooks/useTheme'
 import { TREND_DAYS, usePatientData } from './hooks/usePatientData'
 import { formatLongDay, localDateKey } from './lib/format'
+import { recentDescriptions } from './lib/recent'
 import { DEFAULT_PATIENT_ID, isValidPatientId } from './lib/patient'
 import type { NewSymptom } from './types'
 
@@ -109,7 +110,12 @@ export default function App() {
               <p className="panel__subtitle">
                 Record symptoms as they happen. Your care team sees the same log and trend.
               </p>
-              <SymptomForm key={patientId} patientId={patientId} onSubmit={handleSubmit} />
+              <SymptomForm
+              key={patientId}
+              patientId={patientId}
+              onSubmit={handleSubmit}
+              recentDescriptions={logs.status === 'success' ? recentDescriptions(logs.data) : []}
+            />
             </section>
 
             <div className="layout__main">

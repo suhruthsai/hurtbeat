@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 
 import { ApiError, MESSAGES } from '../api/client'
+import { useDictation } from '../hooks/useDictation'
 import { formatTime, fromDateTimeLocalValue, toDateTimeLocalValue } from '../lib/format'
 import {
   DESCRIPTION_MAX_LENGTH,
@@ -15,6 +16,8 @@ import { SeverityScale } from './SeverityScale'
 interface SymptomFormProps {
   patientId: string
   onSubmit: (entry: NewSymptom) => Promise<SymptomLog>
+  /** The patient's recent distinct symptoms, offered as one-tap chips. */
+  recentDescriptions?: string[]
 }
 
 type SubmitState =
@@ -23,7 +26,7 @@ type SubmitState =
   | { status: 'saved'; log: SymptomLog }
   | { status: 'failed'; error: ApiError }
 
-export function SymptomForm({ patientId, onSubmit }: SymptomFormProps) {
+export function SymptomForm({ patientId, onSubmit, recentDescriptions = [] }: SymptomFormProps) {
   const ids = { description: useId(), when: useId(), whenError: useId(), descError: useId() }
   const descriptionRef = useRef<HTMLTextAreaElement>(null)
 
@@ -35,6 +38,25 @@ export function SymptomForm({ patientId, onSubmit }: SymptomFormProps) {
   const [submit, setSubmit] = useState<SubmitState>({ status: 'idle' })
 
   const submitting = submit.status === 'submitting'
+
+  function changeDescription(value: string) {
+    setDescription(value)
+    // Starting a new entry: the previous "Logged …" confirmation is stale.
+    if (submit.status === 'saved') setSubmit({ status: 'idle' })
+  }
+
+  const dictation = useDictation((text) => {
+    setDescription((current) => {
+      const spoken = current.trim() ? text : text.charAt(0).toUpperCase() + text.slice(1)
+      return current.trim() ? `${current.trimEnd()} ${spoken}` : spoken
+    })
+    if (submit.status === 'saved') setSubmit({ status: 'idle' })
+  })
+
+  function pickRecent(text: string) {
+    changeDescription(text)
+    descriptionRef.current?.focus()
+  }
 
   async function save() {
     const when = backdate ? fromDateTimeLocalValue(occurredAt) : null
@@ -82,9 +104,27 @@ export function SymptomForm({ patientId, onSubmit }: SymptomFormProps) {
   return (
     <form className="symptom-form" onSubmit={handleSubmit} noValidate aria-busy={submitting}>
       <div className={`field${errors.description ? ' field--invalid' : ''}`}>
-        <label className="field__label" htmlFor={ids.description}>
-          What are you experiencing? <span className="field__required">required</span>
-        </label>
+        <div className="field__label-row">
+          <label className="field__label" htmlFor={ids.description}>
+            What are you experiencing? <span className="field__required">required</span>
+          </label>
+          {dictation.supported && (
+            <button
+              type="button"
+              className={`dictate${dictation.listening ? ' is-listening' : ''}`}
+              aria-pressed={dictation.listening}
+              onClick={dictation.listening ? dictation.stop : dictation.start}
+              disabled={submitting}
+              title="Speak instead of typing. Audio is processed by your browser's speech service."
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="9" y="3" width="6" height="11" rx="3" />
+                <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+              </svg>
+              {dictation.listening ? 'Stop' : 'Dictate'}
+            </button>
+          )}
+        </div>
         <textarea
           id={ids.description}
           ref={descriptionRef}
@@ -92,11 +132,7 @@ export function SymptomForm({ patientId, onSubmit }: SymptomFormProps) {
           value={description}
           maxLength={DESCRIPTION_MAX_LENGTH + 50}
           placeholder="e.g. Throbbing headache on the left side, worse in bright light"
-          onChange={(e) => {
-            setDescription(e.target.value)
-            // Starting a new entry: the previous "Logged …" confirmation is stale.
-            if (submit.status === 'saved') setSubmit({ status: 'idle' })
-          }}
+          onChange={(e) => changeDescription(e.target.value)}
           aria-invalid={Boolean(errors.description)}
           aria-describedby={errors.description ? ids.descError : undefined}
           disabled={submitting}
@@ -111,6 +147,28 @@ export function SymptomForm({ patientId, onSubmit }: SymptomFormProps) {
           )}
           <span className={`field__count${remaining < 0 ? ' field__count--over' : ''}`}>{remaining}</span>
         </div>
+        {(dictation.listening || dictation.error) && (
+          <p className={dictation.error ? 'field__error' : 'field__hint dictate__status'} role="status">
+            {dictation.error ?? 'Listening… speak now. Audio is processed by your browser’s speech service.'}
+          </p>
+        )}
+        {recentDescriptions.length > 0 && (
+          <div className="recent" role="group" aria-label="Log a recent symptom again">
+            <span className="recent__label">Recent:</span>
+            {recentDescriptions.map((text) => (
+              <button
+                key={text}
+                type="button"
+                className="recent__chip"
+                onClick={() => pickRecent(text)}
+                disabled={submitting}
+                title={text}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <SeverityScale value={severity} onChange={setSeverity} error={errors.severity} disabled={submitting} />
