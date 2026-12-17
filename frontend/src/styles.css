@@ -736,6 +736,77 @@ th.log-table__severity {
 .severity-badge--severe { background: var(--severe-soft); color: var(--severe); }
 .severity-badge--severe .severity-badge__score { background: var(--severe); }
 
+/* On phones the four-column table becomes stacked rows, so nothing scrolls
+   sideways:  date · time            [badge]
+              description                     */
+@media (max-width: 640px) {
+  .log-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .log-table,
+  .log-table tbody {
+    display: block;
+  }
+
+  .log-table tbody tr {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas:
+      'date time severity'
+      'desc desc severity';
+    column-gap: 8px;
+    row-gap: 3px;
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .log-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .log-table td {
+    padding: 0;
+    border: 0;
+  }
+
+  .log-table__date,
+  .log-table__time {
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+
+  .log-table__date { grid-area: date; }
+  .log-table__time { grid-area: time; }
+  .log-table__desc { grid-area: desc; }
+
+  .log-table__severity {
+    grid-area: severity;
+    align-self: center;
+    width: auto;
+  }
+
+  .severity-badge__label {
+    display: none;
+  }
+
+  .severity-badge {
+    padding: 2px;
+  }
+
+  .panel {
+    padding: 16px;
+  }
+
+  .table-scroll {
+    max-height: 520px;
+  }
+}
+
 /* ---------- Empty & loading states ---------- */
 
 .empty-state {
