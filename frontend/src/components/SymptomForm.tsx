@@ -92,7 +92,11 @@ export function SymptomForm({ patientId, onSubmit }: SymptomFormProps) {
           value={description}
           maxLength={DESCRIPTION_MAX_LENGTH + 50}
           placeholder="e.g. Throbbing headache on the left side, worse in bright light"
-          onChange={(e) => setDescription(e.target.value)}
+          onChange={(e) => {
+            setDescription(e.target.value)
+            // Starting a new entry: the previous "Logged …" confirmation is stale.
+            if (submit.status === 'saved') setSubmit({ status: 'idle' })
+          }}
           aria-invalid={Boolean(errors.description)}
           aria-describedby={errors.description ? ids.descError : undefined}
           disabled={submitting}

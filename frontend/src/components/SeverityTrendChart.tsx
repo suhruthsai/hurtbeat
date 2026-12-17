@@ -19,7 +19,7 @@ import type { TrendPoint } from '../types'
 const COLORS = {
   line: '#0d5c63',
   grid: '#e7eaee',
-  axis: '#6b7380',
+  axis: '#5c6470',
   mild: 'rgba(47, 125, 79, 0.07)',
   moderate: 'rgba(168, 106, 7, 0.07)',
   severe: 'rgba(180, 35, 24, 0.07)',

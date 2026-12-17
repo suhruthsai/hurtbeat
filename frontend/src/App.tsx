@@ -60,7 +60,7 @@ export default function App() {
     <div className="app">
       <header className="topbar no-print">
         <div className="topbar__inner">
-          <a className="brand" href="#/" aria-label="Hurtbeat home">
+          <a className="brand" href="#/">
             <svg className="brand__mark" viewBox="0 0 32 32" aria-hidden="true">
               <rect width="32" height="32" rx="6" />
               <path d="M6 19h5l3-8 4 12 3-7h5" />

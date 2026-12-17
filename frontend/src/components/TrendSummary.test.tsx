@@ -23,7 +23,7 @@ describe('TrendSummary', () => {
     )
 
     expect(stat('30-day average')).toHaveTextContent('5.6Moderate')
-    expect(stat('Highest daily average')).toHaveTextContent('7.5Severe')
+    expect(stat('Worst day')).toHaveTextContent('7.5Severe · daily avg')
     expect(stat('Entries')).toHaveTextContent('4')
     expect(stat('Days logged')).toHaveTextContent('2/30')
   })
@@ -32,7 +32,7 @@ describe('TrendSummary', () => {
     render(<TrendSummary trend={makeTrend()} />)
 
     expect(stat('30-day average')).toHaveTextContent('—No data')
-    expect(stat('Highest daily average')).toHaveTextContent('—No data')
+    expect(stat('Worst day')).toHaveTextContent('—No data')
     expect(stat('Days logged')).toHaveTextContent('0/30')
   })
 })

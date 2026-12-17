@@ -72,3 +72,11 @@ def test_non_duplicate_integrity_errors_are_not_reported_as_duplicates(repo: Sym
         repo.add(patient_id="p1", description="x", severity=11, timestamp=datetime(2026, 12, 1, tzinfo=timezone.utc))
 
     assert not isinstance(exc_info.value, DuplicateSymptomError)
+
+
+def test_security_headers_on_success_and_error_responses(client: TestClient) -> None:
+    for response in (client.get("/api/health"), client.post("/api/symptoms", json={})):
+        assert response.headers["cache-control"] == "no-store"
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["referrer-policy"] == "no-referrer"
+        assert response.headers["x-frame-options"] == "DENY"

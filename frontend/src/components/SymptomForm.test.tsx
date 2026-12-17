@@ -27,6 +27,10 @@ describe('SymptomForm', () => {
     expect(onSubmit).toHaveBeenCalledWith({ patient_id: 'patient-001', description: 'Sore throat', severity: 3 })
     expect(await screen.findByText(/logged “sore throat”/i)).toBeInTheDocument()
     expect(description).toHaveValue('')
+
+    // Typing the next entry clears the stale confirmation.
+    await user.type(description, 'C')
+    expect(screen.queryByText(/logged “sore throat”/i)).not.toBeInTheDocument()
   })
 
   it('blocks submission and explains what is missing', async () => {

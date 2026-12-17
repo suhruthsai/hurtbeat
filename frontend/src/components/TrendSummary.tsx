@@ -13,7 +13,7 @@ export function TrendSummary({ trend }: { trend: SeverityTrend }) {
       value: formatScore(trend.overall_average),
       note: trend.overall_average === null ? 'No data' : BAND_LABEL[severityBand(trend.overall_average)],
     },
-    { label: 'Highest daily average', value: formatScore(peak), note: peak === null ? 'No data' : BAND_LABEL[severityBand(peak)] },
+    { label: 'Worst day', value: formatScore(peak), note: peak === null ? 'No data' : `${BAND_LABEL[severityBand(peak)]} · daily avg` },
     { label: 'Entries', value: String(trend.total_entries), note: `last ${trend.days} days` },
     { label: 'Days logged', value: `${logged.length}/${trend.days}`, note: 'adherence' },
   ]

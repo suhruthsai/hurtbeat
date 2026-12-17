@@ -4,7 +4,7 @@
 :root {
   --ink: #16191d;
   --ink-2: #434b57;
-  --ink-3: #6b7380;
+  --ink-3: #5c6470; /* >= 4.5:1 on --bg and on --accent-soft (WCAG AA) */
   --line: #e3e6ea;
   --line-strong: #cbd1d8;
   --bg: #f5f6f7;
