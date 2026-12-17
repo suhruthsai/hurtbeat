@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
+import { formatLongDay } from '../lib/format'
 import type { TrendPoint } from '../types'
 import { RhythmStrip } from './RhythmStrip'
 
@@ -11,13 +12,18 @@ const points: TrendPoint[] = [
   { date: '2026-12-16', average_severity: 8.5, entry_count: 2 },
 ]
 
+// Dates render in the runner's locale ("14 Dec" vs "Dec 14"), so build the
+// expected labels with the app's own formatter instead of hard-coding them.
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const day = (iso: string, rest = '') => new RegExp(`^${escape(formatLongDay(iso))}${rest}`, 'i')
+
 describe('RhythmStrip', () => {
   it('describes every day for screen readers, including unlogged ones', () => {
     render(<RhythmStrip points={points} onSelectDay={vi.fn()} />)
 
-    expect(screen.getByRole('button', { name: /14 dec.*average 2\.0, mild, 1 entry/i })).toBeEnabled()
-    expect(screen.getByRole('button', { name: /15 dec.*nothing logged/i })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /16 dec.*average 8\.5, severe, 2 entries/i })).toBeEnabled()
+    expect(screen.getByRole('button', { name: day('2026-12-14', ': average 2\\.0, mild, 1 entry') })).toBeEnabled()
+    expect(screen.getByRole('button', { name: day('2026-12-15', ': nothing logged') })).toBeDisabled()
+    expect(screen.getByRole('button', { name: day('2026-12-16', ': average 8\\.5, severe, 2 entries') })).toBeEnabled()
   })
 
   it('scales bar height with severity', () => {
@@ -32,11 +38,11 @@ describe('RhythmStrip', () => {
     const user = userEvent.setup()
     const { rerender } = render(<RhythmStrip points={points} onSelectDay={onSelectDay} />)
 
-    await user.click(screen.getByRole('button', { name: /16 dec/i }))
+    await user.click(screen.getByRole('button', { name: day('2026-12-16') }))
     expect(onSelectDay).toHaveBeenLastCalledWith('2026-12-16')
 
     rerender(<RhythmStrip points={points} selectedDay="2026-12-16" onSelectDay={onSelectDay} />)
-    const selected = screen.getByRole('button', { name: /16 dec/i })
+    const selected = screen.getByRole('button', { name: day('2026-12-16') })
     expect(selected).toHaveAttribute('aria-pressed', 'true')
 
     await user.click(selected)
@@ -47,6 +53,6 @@ describe('RhythmStrip', () => {
     render(<RhythmStrip points={points} />)
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
-    expect(screen.getByText(/16 dec.*severe/i)).toBeInTheDocument()
+    expect(screen.getByText(day('2026-12-16', '.*severe'))).toBeInTheDocument()
   })
 })

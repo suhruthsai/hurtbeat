@@ -24,7 +24,7 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: actions/setup-python@v5
         with:
@@ -52,9 +52,9 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
@@ -72,6 +72,13 @@ jobs:
       - name: Unit tests with coverage (thresholds enforced)
         run: npm run coverage
 
+      # The runner is en-US ("Dec 14"); re-run in en-GB ("14 Dec") so tests
+      # can't depend on one date format.
+      - name: Unit tests in a second locale (en-GB)
+        run: npm test
+        env:
+          TEST_LOCALE: en-GB
+
       - name: Production build
         run: npm run build
 
@@ -86,7 +93,7 @@ jobs:
     needs: [backend, frontend]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: actions/setup-python@v5
         with:
@@ -97,7 +104,7 @@ jobs:
       - name: Install backend dependencies
         run: pip install -r backend/requirements.txt
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
