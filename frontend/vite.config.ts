@@ -9,6 +9,9 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    // Test and coverage output is rewritten on every run; don't let the dev
+    // server watch (and re-scan) it.
+    watch: { ignored: ['**/coverage/**', '**/playwright-report/**', '**/test-results/**'] },
     proxy: {
       // Overridable so the end-to-end suite can run against its own backend.
       '/api': { target: process.env.HURTBEAT_API_PROXY ?? 'http://127.0.0.1:8000', changeOrigin: true },

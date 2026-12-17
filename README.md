@@ -6,13 +6,13 @@ A web application where patients log symptoms with a 1–10 severity score, revi
 chronological table, and see a 30-day severity trend they can share with their clinician.
 
 **Stack:** FastAPI · SQLAlchemy 2 · SQLite · Pydantic v2 (backend) — React 19 · TypeScript · Vite · Recharts (frontend)
-**Tests:** 66 backend (pytest) + 38 frontend (Vitest + Testing Library)
+**Tests:** 82 backend (pytest, ~98% coverage) · 51 frontend unit (Vitest, ~97% lines) · 14 end-to-end (Playwright) — all run in GitHub Actions CI
 
 ---
 
 ## Quick start
 
-Prerequisites: **Python 3.11+** and **Node.js 20+**.
+Prerequisites: **Python 3.12+** and **Node.js 22+**.
 
 ### 1. Backend (http://127.0.0.1:8000)
 
@@ -40,10 +40,19 @@ Vite proxies `/api/*` to the backend, so open http://localhost:5173 and you are 
 ### 3. Tests and checks
 
 ```bash
-cd backend  && pytest                      # 66 tests
-cd frontend && npm test                    # 38 tests
-cd frontend && npm run typecheck && npm run lint && npm run build
+# Backend: unit + API tests with coverage (fails below 95%)
+cd backend && pytest --cov
+
+# Frontend: lint, types, unit tests with coverage thresholds, production build
+cd frontend && npm run lint && npm run typecheck && npm run coverage && npm run build
+
+# End-to-end: real Chromium against a real backend + fresh database
+cd frontend && npx playwright install chromium   # first time only
+cd frontend && npm run e2e
 ```
+
+The end-to-end suite starts its **own** backend (port 8001, temporary database) and frontend
+(port 5174), so it runs fine while your dev servers are open and never touches your data.
 
 ### Configuration (optional)
 
@@ -61,12 +70,31 @@ There are no secrets in this project; `.env` files are git-ignored and `backend/
 
 | # | Requirement | Where | Verified by |
 |---|---|---|---|
-| 1 | Data model: patient ID, description, severity 1–10, timestamp | [`backend/app/models.py`](backend/app/models.py) | `test_stores_and_retrieves_five_logs_with_unique_timestamps` |
-| 2 | Submit endpoint with validation (non-empty description, severity 1–10) | `POST /api/symptoms` — [`schemas.py`](backend/app/schemas.py), [`api/symptoms.py`](backend/app/api/symptoms.py) | `test_create_symptom.py` (28 cases) |
-| 3 | Retrieve a patient's logs sorted ascending by timestamp | `GET /api/patients/{id}/symptoms` — [`repository.py`](backend/app/repository.py) | `test_list_symptoms.py` |
-| 4 | Front-end form + table, latest entries at the bottom | [`SymptomForm.tsx`](frontend/src/components/SymptomForm.tsx), [`SymptomTable.tsx`](frontend/src/components/SymptomTable.tsx) | `App.test.tsx`, `SymptomTable.test.tsx` |
-| 5 | Front-end error handling for network / server failures | [`api/client.ts`](frontend/src/api/client.ts), `SymptomForm.tsx` | `client.test.ts`, `SymptomForm.test.tsx` |
-| 6 | Line chart of average severity over the last 30 days | `GET /api/patients/{id}/symptoms/trend` — [`trends.py`](backend/app/trends.py), [`SeverityTrendChart.tsx`](frontend/src/components/SeverityTrendChart.tsx) | `test_trends.py`, `chart.test.ts` |
+| 1 | Data model: patient ID, description, severity 1–10, timestamp | [`backend/app/models.py`](backend/app/models.py) | `test_stores_and_retrieves_five_logs_with_unique_timestamps`; e2e `api.spec.ts` |
+| 2 | Submit endpoint with validation (non-empty description, severity 1–10) | `POST /api/symptoms` — [`schemas.py`](backend/app/schemas.py), [`domain.py`](backend/app/domain.py), [`api/symptoms.py`](backend/app/api/symptoms.py) | `test_create_symptom.py`; e2e `api.spec.ts` |
+| 3 | Retrieve a patient's logs sorted ascending by timestamp | `GET /api/patients/{id}/symptoms` — [`repository.py`](backend/app/repository.py) | `test_list_symptoms.py`; e2e `api.spec.ts` |
+| 4 | Front-end form + table, latest entries at the bottom | [`SymptomForm.tsx`](frontend/src/components/SymptomForm.tsx), [`SymptomTable.tsx`](frontend/src/components/SymptomTable.tsx) | `App.test.tsx`, `SymptomTable.test.tsx`; e2e `symptom-tracking.spec.ts` |
+| 5 | Front-end error handling for network / server failures | [`api/client.ts`](frontend/src/api/client.ts), `SymptomForm.tsx` | `client.test.ts`, `SymptomForm.test.tsx`; e2e "submission failures" |
+| 6 | Line chart of average severity over the last 30 days | `GET /api/patients/{id}/symptoms/trend` — [`trends.py`](backend/app/trends.py), [`SeverityTrendChart.tsx`](frontend/src/components/SeverityTrendChart.tsx) | `test_trends.py`, `chart.test.ts`; e2e trend test |
+
+---
+
+## Testing strategy
+
+| Layer | Tool | What it proves |
+|---|---|---|
+| Pure logic | pytest, Vitest | Trend maths, timezone bucketing, validation rules, chronological insert |
+| API | pytest + FastAPI `TestClient` | Every endpoint's success and failure contract, against an isolated SQLite file per test with a frozen clock |
+| Components | Vitest + Testing Library | The form keeps input on failure, retries, blocks double submits; the table order; accessible labels |
+| End-to-end | Playwright (Chromium) | The real browser + real backend + real database together, including simulated network loss and server errors |
+
+**Quality gates:** backend coverage must stay ≥ 95% (branch coverage on), frontend has line/branch
+thresholds, `ResourceWarning`s fail the backend suite (this caught unclosed DB connections), and
+TypeScript runs in `strict` mode with `noUncheckedIndexedAccess`.
+
+**CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push and pull request:
+backend tests on Python 3.12 and 3.14, frontend lint/types/coverage/build, then the Playwright suite
+once both pass. Coverage reports, and the Playwright report on failure, are kept as build artifacts.
 
 ---
 
@@ -156,7 +184,9 @@ silently turn `5.9` into `5` or `true` into `1`, and the record would no longer 
 column type refuses naive datetimes and always returns aware UTC. All stored values share one
 format, so `ORDER BY timestamp` is a correct chronological sort (tested with mixed offsets).
 Timestamps more than 5 minutes in the future are rejected; back-dating is allowed, because
-patients often log symptoms after the fact.
+patients often log symptoms after the fact. That rule needs "now", so it lives in `domain.py` and
+receives the injectable clock instead of calling `datetime.now()` inside a validator, which keeps
+it deterministic in tests.
 
 **`UNIQUE (patient_id, timestamp)`.** The brief requires unique timestamps per patient. The
 constraint guarantees it, returns a clear `409` instead of a silent duplicate (e.g. a double-tapped
@@ -223,10 +253,12 @@ backend/
     trends.py         pure trend calculations
     errors.py         error envelope + exception handlers
     dependencies.py   DI: session, repository, clock
+    domain.py         rules that need "now" (future-timestamp check)
     api/symptoms.py   HTTP routes
   scripts/seed.py     deterministic demo data
   tests/              pytest suite (isolated DB + frozen clock per test)
 frontend/
+  e2e/                Playwright end-to-end specs
   src/
     api/              fetch client, error classification, endpoints
     hooks/            usePatientData

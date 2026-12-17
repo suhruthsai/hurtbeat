@@ -5,7 +5,7 @@ http://localhost:5173 and http://127.0.0.1:8000/docs in two tabs.
 
 ## 1. What it is (30 s)
 - Hurtbeat: patients log symptoms with a 1–10 severity; clinicians get a clean timeline and a 30-day trend.
-- Stack: FastAPI + SQLAlchemy + SQLite, React + TypeScript + Recharts. About 100 automated tests.
+- Stack: FastAPI + SQLAlchemy + SQLite, React + TypeScript + Recharts. About 150 automated tests, including a Playwright end-to-end suite, run in CI.
 
 ## 2. Product walkthrough (1.5 min)
 1. The chart shows the seeded migraine pattern: worsening, then improving after treatment started.
@@ -34,7 +34,7 @@ http://localhost:5173 and http://127.0.0.1:8000/docs in two tabs.
 6. `frontend/src/components/SymptomForm.tsx`: clears only after success; retry; double-submit guard.
 
 ## 5. Testing (45 s)
-- Run `pytest` and `npm test`. Highlight: the 5-unique-timestamp test, the ordering test with mixed
+- Run `pytest --cov`, `npm run coverage` and `npm run e2e` (or show a green CI run). Highlight: the 5-unique-timestamp test, the ordering test with mixed
   offsets, the parametrised invalid-input table, and the frontend network-failure + retry test.
 
 ## 6. Trade-offs and next steps (45 s)
