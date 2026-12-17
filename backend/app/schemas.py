@@ -8,7 +8,7 @@ are written for patients, not developers, because the frontend shows them.
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import (
     AwareDatetime,
@@ -116,6 +116,49 @@ class SeverityTrendResponse(BaseModel):
     overall_average: float | None
     total_entries: int
     points: list[TrendPoint]
+
+
+class DirectionOut(BaseModel):
+    status: Literal["improving", "worsening", "stable", "insufficient_data"]
+    recent_average: float | None = Field(description="Mean severity, last 14 days")
+    previous_average: float | None = Field(description="Mean severity, the 14 days before")
+    change_percent: float | None
+
+
+class SymptomFrequencyOut(BaseModel):
+    symptom: str
+    count: int
+    average_severity: float
+
+
+class TimeOfDayOut(BaseModel):
+    period: Literal["morning", "afternoon", "evening", "night"]
+    average_severity: float
+    entry_count: int
+    overall_average: float
+
+
+class AlertOut(BaseModel):
+    level: Literal["urgent", "warning"]
+    code: str
+    message: str
+
+
+class InsightsResponse(BaseModel):
+    patient_id: str
+    timezone: str
+    days: int
+    start_date: date
+    end_date: date
+    total_entries: int
+    days_logged: int
+    average_severity: float | None
+    severe_count: int
+    direction: DirectionOut
+    top_symptoms: list[SymptomFrequencyOut]
+    time_of_day: TimeOfDayOut | None
+    severe_episodes: list[SymptomRead]
+    alerts: list[AlertOut]
 
 
 class ErrorDetail(BaseModel):

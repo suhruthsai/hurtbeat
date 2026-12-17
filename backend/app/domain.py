@@ -13,6 +13,14 @@ from datetime import datetime, timedelta
 FUTURE_TOLERANCE = timedelta(minutes=5)
 
 
+class InvalidTimezoneError(Exception):
+    """The client sent a timezone name that is not a valid IANA zone."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(name)
+        self.name = name
+
+
 class FutureTimestampError(Exception):
     """The symptom's timestamp is later than the current time allows."""
 

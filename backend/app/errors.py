@@ -17,7 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.domain import FutureTimestampError
+from app.domain import FutureTimestampError, InvalidTimezoneError
 from app.repository import DuplicateSymptomError
 from app.schemas import ErrorBody, ErrorDetail, ErrorResponse
 
@@ -79,6 +79,15 @@ def register_error_handlers(app: FastAPI) -> None:
             "validation_error",
             "Some of the information provided is not valid.",
             details,
+        )
+
+    @app.exception_handler(InvalidTimezoneError)
+    async def _timezone(_: Request, exc: InvalidTimezoneError) -> JSONResponse:
+        return error_response(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "validation_error",
+            "Some of the information provided is not valid.",
+            [ErrorDetail(field="tz", message=f"Unknown timezone '{exc.name}'.")],
         )
 
     @app.exception_handler(FutureTimestampError)

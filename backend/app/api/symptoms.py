@@ -4,30 +4,35 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Annotated
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Path, Query, status
 
-from app import trends
+from app import insights, trends
+from app.dependencies import get_clock, get_repository, get_timezone
 from app.domain import resolve_timestamp
-from app.dependencies import get_clock, get_repository
-from app.errors import error_response
 from app.repository import SymptomRepository
 from app.schemas import (
     PATIENT_ID_PATTERN,
-    ErrorDetail,
+    AlertOut,
+    DirectionOut,
     ErrorResponse,
+    InsightsResponse,
     SeverityTrendResponse,
+    SymptomFrequencyOut,
     SymptomCreate,
     SymptomCreatedResponse,
     SymptomListResponse,
     SymptomRead,
+    TimeOfDayOut,
     TrendPoint,
 )
 
 router = APIRouter(prefix="/api", tags=["symptoms"])
 
 Repo = Annotated[SymptomRepository, Depends(get_repository)]
+Now = Annotated[datetime, Depends(get_clock)]
+Zone = Annotated[ZoneInfo, Depends(get_timezone)]
 PatientIdPath = Annotated[str, Path(pattern=PATIENT_ID_PATTERN, examples=["patient-001"])]
 
 _ERRORS = {
@@ -46,7 +51,7 @@ _ERRORS = {
 def create_symptom(
     payload: SymptomCreate,
     repo: Repo,
-    now: Annotated[datetime, Depends(get_clock)],
+    now: Now,
 ) -> SymptomCreatedResponse:
     log = repo.add(
         patient_id=payload.patient_id,
@@ -83,26 +88,16 @@ def list_symptoms(patient_id: PatientIdPath, repo: Repo) -> SymptomListResponse:
 def severity_trend(
     patient_id: PatientIdPath,
     repo: Repo,
-    now: Annotated[datetime, Depends(get_clock)],
+    now: Now,
+    zone: Zone,
     days: Annotated[int, Query(ge=1, le=365)] = 30,
-    tz: Annotated[str, Query(max_length=64, description="IANA timezone, e.g. Asia/Kolkata")] = "UTC",
-):
-    try:
-        zone = ZoneInfo(tz)
-    except (ZoneInfoNotFoundError, ValueError):
-        return error_response(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "validation_error",
-            "Some of the information provided is not valid.",
-            [ErrorDetail(field="tz", message=f"Unknown timezone '{tz}'.")],
-        )
-
+) -> SeverityTrendResponse:
     window = trends.trend_window(now.astimezone(timezone.utc), days, zone)
     logs = repo.list_for_patient(patient_id, start=window.start_utc, end=window.end_utc)
     points = trends.daily_averages(logs, window, zone)
     return SeverityTrendResponse(
         patient_id=patient_id,
-        timezone=tz,
+        timezone=zone.key,
         days=days,
         start_date=window.start_date,
         end_date=window.end_date,
@@ -112,4 +107,53 @@ def severity_trend(
             TrendPoint(date=p.day, average_severity=p.average_severity, entry_count=p.entry_count)
             for p in points
         ],
+    )
+
+
+INSIGHT_DAYS = 30
+
+
+@router.get(
+    "/patients/{patient_id}/insights",
+    response_model=InsightsResponse,
+    responses=_ERRORS,
+    summary="Rule-based insights over the last 30 days",
+)
+def symptom_insights(patient_id: PatientIdPath, repo: Repo, now: Now, zone: Zone) -> InsightsResponse:
+    window = trends.trend_window(now.astimezone(timezone.utc), INSIGHT_DAYS, zone)
+    logs = repo.list_for_patient(patient_id, start=window.start_utc, end=window.end_utc)
+    result = insights.build_insights(logs, now, zone)
+    pattern = result.time_of_day
+    return InsightsResponse(
+        patient_id=patient_id,
+        timezone=zone.key,
+        days=INSIGHT_DAYS,
+        start_date=window.start_date,
+        end_date=window.end_date,
+        total_entries=len(logs),
+        days_logged=len({log.timestamp.astimezone(zone).date() for log in logs}),
+        average_severity=trends.overall_average(logs),
+        severe_count=result.severe_count,
+        direction=DirectionOut(
+            status=result.direction.status.value,
+            recent_average=result.direction.recent_average,
+            previous_average=result.direction.previous_average,
+            change_percent=result.direction.change_percent,
+        ),
+        top_symptoms=[
+            SymptomFrequencyOut(symptom=s.symptom, count=s.count, average_severity=s.average_severity)
+            for s in result.top_symptoms
+        ],
+        time_of_day=(
+            TimeOfDayOut(
+                period=pattern.period.value,
+                average_severity=pattern.average_severity,
+                entry_count=pattern.entry_count,
+                overall_average=pattern.overall_average,
+            )
+            if pattern
+            else None
+        ),
+        severe_episodes=[SymptomRead.model_validate(log) for log in result.severe_episodes],
+        alerts=[AlertOut(level=a.level.value, code=a.code, message=a.message) for a in result.alerts],
     )
