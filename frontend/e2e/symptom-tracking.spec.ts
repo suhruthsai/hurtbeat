@@ -158,3 +158,19 @@ test.describe('submission failures', () => {
     expect(posts).toBe(1)
   })
 })
+
+test('a half-typed entry survives a page reload', async ({ page }) => {
+  await openPatient(page, uniquePatientId())
+  await fillSymptom(page, 'Burning sensation in my left foot', 5)
+
+  await page.reload()
+
+  await expect(descriptionField(page)).toHaveValue('Burning sensation in my left foot')
+  await expect(page.getByRole('radio', { name: /^5 —/ })).toBeChecked()
+  await expect(page.getByRole('status').filter({ hasText: 'Draft restored' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Save entry' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Logged' })).toBeVisible()
+  await page.reload()
+  await expect(descriptionField(page)).toHaveValue('') // no stale draft after saving
+})

@@ -1,10 +1,11 @@
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 
 import { ApiError, MESSAGES } from '../api/client'
 import { useDictation } from '../hooks/useDictation'
+import { clearDraft, readDraft, writeDraft } from '../lib/draft'
 import { newRequestKey } from '../lib/ids'
 import type { RecentSymptom } from '../lib/recent'
-import { formatTime, fromDateTimeLocalValue, toDateTimeLocalValue } from '../lib/format'
+import { formatRelative, formatTime, fromDateTimeLocalValue, toDateTimeLocalValue } from '../lib/format'
 import {
   DESCRIPTION_MAX_LENGTH,
   hasErrors,
@@ -44,15 +45,41 @@ export function SymptomForm({ patientId, onSubmit, recentSymptoms = [] }: Sympto
   const ids = { description: useId(), when: useId(), whenError: useId(), descError: useId() }
   const descriptionRef = useRef<HTMLTextAreaElement>(null)
 
-  const [description, setDescription] = useState('')
-  const [severity, setSeverity] = useState<number | null>(null)
-  const [bodyArea, setBodyArea] = useState<BodyArea | null>(null)
-  const [backdate, setBackdate] = useState(false)
-  const [occurredAt, setOccurredAt] = useState(() => toDateTimeLocalValue(new Date()))
-  const [errors, setErrors] = useState<SymptomFormErrors>({})
   const [submit, setSubmit] = useState<SubmitState>({ status: 'idle' })
   // The current draft's attempt: reused by retries, replaced when the draft changes.
   const attempt = useRef<{ fingerprint: string; key: string; timestamp: string } | null>(null)
+
+  // A draft left by a reload, crash or closed tab is restored (the form is
+  // keyed by patient, so each patient gets their own draft).
+  const [restored] = useState(() => readDraft(patientId))
+  const [draftNotice, setDraftNotice] = useState(restored !== null)
+  const [description, setDescription] = useState(restored?.description ?? '')
+  const [severity, setSeverity] = useState<number | null>(restored?.severity ?? null)
+  const [bodyArea, setBodyArea] = useState<BodyArea | null>(restored?.bodyArea ?? null)
+  const [backdate, setBackdate] = useState(restored?.backdate ?? false)
+  const [occurredAt, setOccurredAt] = useState(() => restored?.occurredAt ?? toDateTimeLocalValue(new Date()))
+
+  // Keep the draft on the device as the patient types (an external store, so an effect).
+  useEffect(() => {
+    writeDraft(patientId, { description, severity, bodyArea, backdate, occurredAt })
+  }, [patientId, description, severity, bodyArea, backdate, occurredAt])
+
+  function resetFields() {
+    setDescription('')
+    setSeverity(null)
+    setBodyArea(null)
+    setBackdate(false)
+    setOccurredAt(toDateTimeLocalValue(new Date()))
+    clearDraft(patientId)
+  }
+
+  function discardDraft() {
+    resetFields()
+    setDraftNotice(false)
+    attempt.current = null
+    descriptionRef.current?.focus()
+  }
+  const [errors, setErrors] = useState<SymptomFormErrors>({})
 
   const submitting = submit.status === 'submitting'
 
@@ -106,11 +133,8 @@ export function SymptomForm({ patientId, onSubmit, recentSymptoms = [] }: Sympto
       )
       // Clear only once the entry is safe (on the server, or kept on the device).
       attempt.current = null
-      setDescription('')
-      setSeverity(null)
-      setBodyArea(null)
-      setBackdate(false)
-      setOccurredAt(toDateTimeLocalValue(new Date()))
+      resetFields()
+      setDraftNotice(false)
       setSubmit(outcome.status === 'saved' ? { status: 'saved', log: outcome.log } : { status: 'queued', error: outcome.error })
       descriptionRef.current?.focus()
     } catch (error) {
@@ -135,6 +159,16 @@ export function SymptomForm({ patientId, onSubmit, recentSymptoms = [] }: Sympto
 
   return (
     <form className="symptom-form" onSubmit={handleSubmit} noValidate aria-busy={submitting}>
+      {draftNotice && restored && (
+        <div className="draft-notice" role="status">
+          <span>
+            Draft restored from {formatRelative(restored.savedAt)}. Nothing was lost.
+          </span>
+          <button type="button" className="link-button" onClick={discardDraft}>
+            Discard draft
+          </button>
+        </div>
+      )}
       <div className={`field${errors.description ? ' field--invalid' : ''}`}>
         <div className="field__label-row">
           <label className="field__label" htmlFor={ids.description}>

@@ -404,6 +404,19 @@ button, input, textarea {
   color: var(--severe);
 }
 
+.draft-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
 /* Label row with the dictation button */
 .field__label-row {
   display: flex;
