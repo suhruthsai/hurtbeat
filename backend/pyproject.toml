@@ -2,7 +2,7 @@
 name = "hurtbeat-backend"
 version = "0.1.0"
 description = "Hurtbeat patient symptom tracker API"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
