@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { RecentSymptom } from '../lib/recent'
 import type { NewSymptom, SymptomLog } from '../types'
 import { SymptomForm } from './SymptomForm'
 
@@ -26,9 +27,9 @@ class FakeRecognition {
   }
 }
 
-function setup(recent: string[] = []) {
+function setup(recent: RecentSymptom[] = []) {
   const onSubmit = vi.fn<(entry: NewSymptom) => Promise<SymptomLog>>()
-  render(<SymptomForm patientId="patient-001" onSubmit={onSubmit} recentDescriptions={recent} />)
+  render(<SymptomForm patientId="patient-001" onSubmit={onSubmit} recentSymptoms={recent} />)
   return { user: userEvent.setup(), description: screen.getByRole('textbox', { name: /what are you experiencing/i }) }
 }
 
@@ -39,12 +40,17 @@ afterEach(() => {
 
 describe('SymptomForm faster logging', () => {
   it('offers recent symptoms as one-tap chips', async () => {
-    const { user, description } = setup(['Throbbing headache', 'Dizziness when standing up'])
+    const { user, description } = setup([
+      { description: 'Throbbing headache', bodyArea: 'head' },
+      { description: 'Dizziness when standing up', bodyArea: 'general' },
+    ])
 
-    await user.click(screen.getByRole('button', { name: 'Dizziness when standing up' }))
+    await user.click(screen.getByRole('button', { name: 'Throbbing headache' }))
 
-    expect(description).toHaveValue('Dizziness when standing up')
+    expect(description).toHaveValue('Throbbing headache')
     expect(description).toHaveFocus()
+    // the chip also restores where it was felt
+    expect(screen.getByRole('radio', { name: 'Head' })).toBeChecked()
   })
 
   it('shows no chips for a new patient', () => {

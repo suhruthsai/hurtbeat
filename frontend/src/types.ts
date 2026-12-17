@@ -1,5 +1,20 @@
 /** Shapes returned by the Hurtbeat API (mirrors backend/app/schemas.py). */
 
+/** Where a symptom is felt; left/right are the patient's own sides. */
+export type BodyArea =
+  | 'head'
+  | 'neck'
+  | 'chest'
+  | 'abdomen'
+  | 'pelvis'
+  | 'upper_back'
+  | 'lower_back'
+  | 'left_arm'
+  | 'right_arm'
+  | 'left_leg'
+  | 'right_leg'
+  | 'general'
+
 export interface SymptomLog {
   id: number
   patient_id: string
@@ -7,6 +22,8 @@ export interface SymptomLog {
   severity: number
   /** ISO 8601, always UTC ("...Z"). */
   timestamp: string
+  /** null for entries logged without a location (or before the field existed). */
+  body_area: BodyArea | null
 }
 
 export interface NewSymptom {
@@ -15,6 +32,7 @@ export interface NewSymptom {
   severity: number
   /** ISO 8601 with timezone. Omit to let the server use "now". */
   timestamp?: string
+  body_area?: BodyArea
 }
 
 export interface SymptomListResponse {
@@ -69,6 +87,7 @@ export interface Insights {
     change_percent: number | null
   }
   top_symptoms: { symptom: string; count: number; average_severity: number }[]
+  body_areas: { area: BodyArea; count: number; average_severity: number }[]
   time_of_day: { period: TimeOfDay; average_severity: number; entry_count: number; overall_average: number } | null
   severe_episodes: SymptomLog[]
   alerts: { level: 'urgent' | 'warning'; code: string; message: string }[]

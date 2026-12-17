@@ -2,6 +2,7 @@ import { useId, useRef, useState, type FormEvent } from 'react'
 
 import { ApiError, MESSAGES } from '../api/client'
 import { useDictation } from '../hooks/useDictation'
+import type { RecentSymptom } from '../lib/recent'
 import { formatTime, fromDateTimeLocalValue, toDateTimeLocalValue } from '../lib/format'
 import {
   DESCRIPTION_MAX_LENGTH,
@@ -9,15 +10,16 @@ import {
   validateSymptomForm,
   type SymptomFormErrors,
 } from '../lib/validation'
-import type { NewSymptom, SymptomLog } from '../types'
+import type { BodyArea, NewSymptom, SymptomLog } from '../types'
 import { Alert } from './Alert'
+import { BodyMap } from './BodyMap'
 import { SeverityScale } from './SeverityScale'
 
 interface SymptomFormProps {
   patientId: string
   onSubmit: (entry: NewSymptom) => Promise<SymptomLog>
   /** The patient's recent distinct symptoms, offered as one-tap chips. */
-  recentDescriptions?: string[]
+  recentSymptoms?: RecentSymptom[]
 }
 
 type SubmitState =
@@ -26,12 +28,13 @@ type SubmitState =
   | { status: 'saved'; log: SymptomLog }
   | { status: 'failed'; error: ApiError }
 
-export function SymptomForm({ patientId, onSubmit, recentDescriptions = [] }: SymptomFormProps) {
+export function SymptomForm({ patientId, onSubmit, recentSymptoms = [] }: SymptomFormProps) {
   const ids = { description: useId(), when: useId(), whenError: useId(), descError: useId() }
   const descriptionRef = useRef<HTMLTextAreaElement>(null)
 
   const [description, setDescription] = useState('')
   const [severity, setSeverity] = useState<number | null>(null)
+  const [bodyArea, setBodyArea] = useState<BodyArea | null>(null)
   const [backdate, setBackdate] = useState(false)
   const [occurredAt, setOccurredAt] = useState(() => toDateTimeLocalValue(new Date()))
   const [errors, setErrors] = useState<SymptomFormErrors>({})
@@ -53,8 +56,9 @@ export function SymptomForm({ patientId, onSubmit, recentDescriptions = [] }: Sy
     if (submit.status === 'saved') setSubmit({ status: 'idle' })
   })
 
-  function pickRecent(text: string) {
-    changeDescription(text)
+  function pickRecent(recent: RecentSymptom) {
+    changeDescription(recent.description)
+    setBodyArea(recent.bodyArea)
     descriptionRef.current?.focus()
   }
 
@@ -74,10 +78,12 @@ export function SymptomForm({ patientId, onSubmit, recentDescriptions = [] }: Sy
         description: description.trim(),
         severity,
         ...(when ? { timestamp: when.toISOString() } : {}),
+        ...(bodyArea ? { body_area: bodyArea } : {}),
       })
       // Clear only after the server confirms, so a failure never loses input.
       setDescription('')
       setSeverity(null)
+      setBodyArea(null)
       setBackdate(false)
       setOccurredAt(toDateTimeLocalValue(new Date()))
       setSubmit({ status: 'saved', log })
@@ -89,6 +95,7 @@ export function SymptomForm({ patientId, onSubmit, recentDescriptions = [] }: Sy
         description: fieldErrors.description,
         severity: fieldErrors.severity,
         timestamp: fieldErrors.timestamp,
+        body_area: fieldErrors.body_area,
       })
       setSubmit({ status: 'failed', error: apiError })
     }
@@ -152,19 +159,19 @@ export function SymptomForm({ patientId, onSubmit, recentDescriptions = [] }: Sy
             {dictation.error ?? 'Listening… speak now. Audio is processed by your browser’s speech service.'}
           </p>
         )}
-        {recentDescriptions.length > 0 && (
+        {recentSymptoms.length > 0 && (
           <div className="recent" role="group" aria-label="Log a recent symptom again">
             <span className="recent__label">Recent:</span>
-            {recentDescriptions.map((text) => (
+            {recentSymptoms.map((recent) => (
               <button
-                key={text}
+                key={recent.description}
                 type="button"
                 className="recent__chip"
-                onClick={() => pickRecent(text)}
+                onClick={() => pickRecent(recent)}
                 disabled={submitting}
-                title={text}
+                title={recent.description}
               >
-                {text}
+                {recent.description}
               </button>
             ))}
           </div>
@@ -172,6 +179,8 @@ export function SymptomForm({ patientId, onSubmit, recentDescriptions = [] }: Sy
       </div>
 
       <SeverityScale value={severity} onChange={setSeverity} error={errors.severity} disabled={submitting} />
+
+      <BodyMap value={bodyArea} onChange={setBodyArea} error={errors.body_area} disabled={submitting} />
 
       <div className={`field${errors.timestamp ? ' field--invalid' : ''}`}>
         <span className="field__label">When did it happen?</span>

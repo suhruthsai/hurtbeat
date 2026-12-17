@@ -61,7 +61,7 @@ describe('DoctorReport', () => {
     expect(within(section(/key observations/i)).getByText('Severity is down 33%')).toBeInTheDocument()
     expect(within(section(/most frequent symptoms/i)).getByRole('cell', { name: 'Headache' })).toBeInTheDocument()
     expect(within(section(/most severe episodes/i)).getByText('Dizziness when standing')).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('You logged 3 severe scores.')
+    expect(screen.getByText('You logged 3 severe scores.').closest('[role="status"]')).toHaveClass('alert--warning')
   })
 
   it('lists only entries inside the reporting period, oldest first', () => {

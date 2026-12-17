@@ -78,4 +78,25 @@ describe('describeInsights', () => {
     expect(low?.detail).toMatch(/more regularly/)
     expect(good?.detail).not.toMatch(/more regularly/)
   })
+
+  it('names the most affected body area', () => {
+    const statement = describeInsights(
+      makeInsights({
+        ...withData,
+        body_areas: [
+          { area: 'head', count: 11, average_severity: 5.8 },
+          { area: 'neck', count: 3, average_severity: 4 },
+        ],
+      }),
+    ).find((s) => s.id === 'body-area')
+
+    expect(statement?.title).toBe('Head is the most affected area')
+    expect(statement?.detail).toBe('11 entries located there, average severity 5.8. Also: neck (3).')
+  })
+
+  it('phrases whole-body symptoms naturally', () => {
+    expect(titles({ body_areas: [{ area: 'general', count: 4, average_severity: 5 }] })).toContain(
+      'Most symptoms are not in one place',
+    )
+  })
 })

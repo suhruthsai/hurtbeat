@@ -7,7 +7,7 @@ const SeverityTrendChart = lazy(() => import('./SeverityTrendChart'))
 
 export function LazyTrendChart({ points }: { points: TrendPoint[] }) {
   return (
-    <Suspense fallback={<div className="skeleton skeleton--chart" aria-label="Loading chart" />}>
+    <Suspense fallback={<div className="skeleton skeleton--chart" role="status" aria-label="Loading chart" />}>
       <SeverityTrendChart points={points} />
     </Suspense>
   )

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import { makeLog } from '../test/fixtures'
-import { recentDescriptions } from './recent'
+import { recentSymptoms } from './recent'
 
-describe('recentDescriptions', () => {
+describe('recentSymptoms', () => {
   it('returns distinct descriptions, newest first, limited', () => {
     const logs = [
       makeLog({ id: 1, description: 'Headache', timestamp: '2026-12-01T08:00:00Z' }),
@@ -13,7 +13,7 @@ describe('recentDescriptions', () => {
       makeLog({ id: 5, description: 'Cough', timestamp: '2026-12-05T08:00:00Z' }),
     ]
 
-    expect(recentDescriptions(logs, 3)).toEqual(['Cough', 'Dizziness', 'headache'])
+    expect(recentSymptoms(logs, 3).map((r) => r.description)).toEqual(['Cough', 'Dizziness', 'headache'])
   })
 
   it('treats differently spaced wording as the same symptom', () => {
@@ -22,10 +22,19 @@ describe('recentDescriptions', () => {
       makeLog({ id: 2, description: 'sore throat', timestamp: '2026-12-02T08:00:00Z' }),
     ]
 
-    expect(recentDescriptions(logs)).toEqual(['sore throat'])
+    expect(recentSymptoms(logs).map((r) => r.description)).toEqual(['sore throat'])
   })
 
   it('is empty for a new patient', () => {
-    expect(recentDescriptions([])).toEqual([])
+    expect(recentSymptoms([])).toEqual([])
+  })
+
+  it('remembers where the symptom was last felt', () => {
+    const logs = [
+      makeLog({ id: 1, description: 'Headache', timestamp: '2026-12-01T08:00:00Z', body_area: 'neck' }),
+      makeLog({ id: 2, description: 'Headache', timestamp: '2026-12-02T08:00:00Z', body_area: 'head' }),
+    ]
+
+    expect(recentSymptoms(logs)).toEqual([{ description: 'Headache', bodyArea: 'head' }])
   })
 })

@@ -16,7 +16,7 @@ export interface SymptomFormValues {
   occurredAt: Date | null
 }
 
-export type SymptomFormErrors = Partial<Record<'description' | 'severity' | 'timestamp', string>>
+export type SymptomFormErrors = Partial<Record<'description' | 'severity' | 'timestamp' | 'body_area', string>>
 
 export function validateSymptomForm(values: SymptomFormValues, now: Date = new Date()): SymptomFormErrors {
   const errors: SymptomFormErrors = {}

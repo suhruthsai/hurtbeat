@@ -4,6 +4,7 @@
  * adjust or translate, and the API stays presentation-free.
  */
 import type { Insights, TimeOfDay } from '../types'
+import { BODY_AREA_LABEL } from './bodyAreas'
 
 export type InsightTone = 'positive' | 'negative' | 'neutral'
 
@@ -58,6 +59,22 @@ export function describeInsights(insights: Insights): InsightStatement[] {
       tone: 'neutral',
       title: `${top.symptom} is the most frequent symptom`,
       detail: `Mentioned in ${entries(top.count)}, average severity ${one(top.average_severity)}.${also}`,
+    })
+  }
+
+  const [topArea, ...otherAreas] = insights.body_areas
+  if (topArea) {
+    const also = otherAreas.length
+      ? ` Also: ${otherAreas.map((a) => `${BODY_AREA_LABEL[a.area].toLowerCase()} (${a.count})`).join(', ')}.`
+      : ''
+    statements.push({
+      id: 'body-area',
+      tone: 'neutral',
+      title:
+        topArea.area === 'general'
+          ? 'Most symptoms are not in one place'
+          : `${BODY_AREA_LABEL[topArea.area]} is the most affected area`,
+      detail: `${entries(topArea.count)} located there, average severity ${one(topArea.average_severity)}.${also}`,
     })
   }
 

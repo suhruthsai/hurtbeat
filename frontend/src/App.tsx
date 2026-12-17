@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { Alert } from './components/Alert'
 import { DoctorReport } from './components/DoctorReport'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { InsightAlerts } from './components/InsightAlerts'
 import { InsightList } from './components/InsightList'
 import { LazyTrendChart } from './components/LazyTrendChart'
@@ -15,7 +16,7 @@ import { useHashView } from './hooks/useHashView'
 import { ThemeContext, useTheme } from './hooks/useTheme'
 import { TREND_DAYS, usePatientData } from './hooks/usePatientData'
 import { formatLongDay, localDateKey } from './lib/format'
-import { recentDescriptions } from './lib/recent'
+import { recentSymptoms } from './lib/recent'
 import { DEFAULT_PATIENT_ID, isValidPatientId } from './lib/patient'
 import type { NewSymptom } from './types'
 
@@ -92,14 +93,16 @@ export default function App() {
 
         {view === 'report' ? (
           <main className="report-page">
-            <DoctorReport
-              patientId={patientId}
-              logs={logs}
-              trend={trend}
-              insights={insights}
-              onBack={() => navigate('dashboard')}
-              onRetry={reload}
-            />
+            <ErrorBoundary what="the report">
+              <DoctorReport
+                patientId={patientId}
+                logs={logs}
+                trend={trend}
+                insights={insights}
+                onBack={() => navigate('dashboard')}
+                onRetry={reload}
+              />
+            </ErrorBoundary>
           </main>
         ) : (
           <main className="layout">
@@ -110,12 +113,14 @@ export default function App() {
               <p className="panel__subtitle">
                 Record symptoms as they happen. Your care team sees the same log and trend.
               </p>
-              <SymptomForm
-              key={patientId}
-              patientId={patientId}
-              onSubmit={handleSubmit}
-              recentDescriptions={logs.status === 'success' ? recentDescriptions(logs.data) : []}
-            />
+              <ErrorBoundary what="the entry form">
+                <SymptomForm
+                  key={patientId}
+                  patientId={patientId}
+                  onSubmit={handleSubmit}
+                  recentSymptoms={logs.status === 'success' ? recentSymptoms(logs.data) : []}
+                />
+              </ErrorBoundary>
             </section>
 
             <div className="layout__main">
@@ -128,14 +133,14 @@ export default function App() {
                   </h2>
                   <span className="panel__meta">Daily average · last {TREND_DAYS} days</span>
                 </div>
-                {trend.status === 'loading' && <div className="skeleton skeleton--chart" aria-label="Loading trend" />}
+                {trend.status === 'loading' && <div className="skeleton skeleton--chart" role="status" aria-label="Loading trend" />}
                 {trend.status === 'error' && (
                   <Alert tone="error" title="Couldn’t load the trend" action={trend.error.retryable ? retry : undefined}>
                     {trend.error.message}
                   </Alert>
                 )}
                 {trend.status === 'success' && (
-                  <>
+                  <ErrorBoundary what="the trend">
                     <TrendSummary trend={trend.data} />
                     {trend.data.total_entries > 0 && (
                       <RhythmStrip points={trend.data.points} selectedDay={selectedDay} onSelectDay={setSelectedDay} />
@@ -151,7 +156,7 @@ export default function App() {
                     ) : (
                       <LazyTrendChart points={trend.data.points} />
                     )}
-                  </>
+                  </ErrorBoundary>
                 )}
               </section>
 
@@ -162,13 +167,17 @@ export default function App() {
                   </h2>
                   <span className="panel__meta">From your entries · not a diagnosis</span>
                 </div>
-                {insights.status === 'loading' && <div className="skeleton skeleton--insights" aria-label="Loading insights" />}
+                {insights.status === 'loading' && <div className="skeleton skeleton--insights" role="status" aria-label="Loading insights" />}
                 {insights.status === 'error' && (
                   <Alert tone="error" title="Couldn’t load insights" action={insights.error.retryable ? retry : undefined}>
                     {insights.error.message}
                   </Alert>
                 )}
-                {insights.status === 'success' && <InsightList insights={insights.data} />}
+                {insights.status === 'success' && (
+                  <ErrorBoundary what="your insights">
+                    <InsightList insights={insights.data} />
+                  </ErrorBoundary>
+                )}
               </section>
 
               <section className="panel" aria-labelledby="history-heading">
@@ -182,7 +191,7 @@ export default function App() {
                     </span>
                   )}
                 </div>
-                {logs.status === 'loading' && <div className="skeleton skeleton--table" aria-label="Loading symptom log" />}
+                {logs.status === 'loading' && <div className="skeleton skeleton--table" role="status" aria-label="Loading symptom log" />}
                 {logs.status === 'error' && (
                   <Alert tone="error" title="Couldn’t load your symptom log" action={logs.error.retryable ? retry : undefined}>
                     {logs.error.message}
@@ -199,10 +208,12 @@ export default function App() {
                   </div>
                 )}
                 {logs.status === 'success' && (
-                  <SymptomTable
-                    logs={selectedDay ? logs.data.filter((log) => localDateKey(log.timestamp) === selectedDay) : logs.data}
-                    highlightId={lastSavedId}
-                  />
+                  <ErrorBoundary what="your symptom log">
+                    <SymptomTable
+                      logs={selectedDay ? logs.data.filter((log) => localDateKey(log.timestamp) === selectedDay) : logs.data}
+                      highlightId={lastSavedId}
+                    />
+                  </ErrorBoundary>
                 )}
               </section>
             </div>

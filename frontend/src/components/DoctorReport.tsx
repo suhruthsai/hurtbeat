@@ -4,6 +4,8 @@ import type { Resource } from '../hooks/usePatientData'
 import { formatDate, formatDateTime, formatDayWithYear, formatTime, localDateKey } from '../lib/format'
 import type { Insights, SeverityTrend, SymptomLog } from '../types'
 import { Alert } from './Alert'
+import { BODY_AREA_LABEL } from '../lib/bodyAreas'
+import { BodyHeatMap } from './BodyMap'
 import { InsightAlerts } from './InsightAlerts'
 import { InsightList } from './InsightList'
 import { LazyTrendChart } from './LazyTrendChart'
@@ -75,7 +77,7 @@ export function DoctorReport({ patientId, logs, trend, insights, onBack, onRetry
     return (
       <article className="report" aria-busy="true">
         {toolbar}
-        <div className="skeleton skeleton--table" aria-label="Preparing report" />
+        <div className="skeleton skeleton--table" role="status" aria-label="Preparing report" />
       </article>
     )
   }
@@ -137,6 +139,34 @@ export function DoctorReport({ patientId, logs, trend, insights, onBack, onRetry
             <InsightList insights={summary} />
           </section>
 
+          {summary.body_areas.length > 0 && (
+            <section className="report__section" aria-labelledby="report-body">
+              <h2 id="report-body">Where symptoms are felt</h2>
+              <div className="report__body">
+                <BodyHeatMap counts={summary.body_areas} />
+                <table className="report-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Area</th>
+                      <th scope="col" className="num">Entries</th>
+                      <th scope="col" className="num">Avg severity</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {summary.body_areas.map((a) => (
+                      <tr key={a.area}>
+                        <td>{BODY_AREA_LABEL[a.area]}</td>
+                        <td className="num">{a.count}</td>
+                        <td className="num">{a.average_severity.toFixed(1)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="report__muted">Darker = more entries. Left/right are the patient’s own sides.</p>
+            </section>
+          )}
+
           <div className="report__columns">
             <section className="report__section" aria-labelledby="report-frequent">
               <h2 id="report-frequent">Most frequent symptoms</h2>
@@ -181,7 +211,10 @@ export function DoctorReport({ patientId, logs, trend, insights, onBack, onRetry
                         <td className="nowrap">
                           {formatDate(log.timestamp)}, {formatTime(log.timestamp)}
                         </td>
-                        <td>{log.description}</td>
+                        <td>
+                          {log.description}
+                          {log.body_area && <span className="log-table__area">{BODY_AREA_LABEL[log.body_area]}</span>}
+                        </td>
                         <td className="num">
                           <SeverityBadge score={log.severity} />
                         </td>
@@ -221,6 +254,7 @@ export function DoctorReport({ patientId, logs, trend, insights, onBack, onRetry
                 <th scope="col">Date</th>
                 <th scope="col">Time</th>
                 <th scope="col">Symptom</th>
+                <th scope="col">Area</th>
                 <th scope="col" className="num">Severity</th>
               </tr>
             </thead>
@@ -230,6 +264,7 @@ export function DoctorReport({ patientId, logs, trend, insights, onBack, onRetry
                   <td className="nowrap">{formatDate(log.timestamp)}</td>
                   <td className="nowrap">{formatTime(log.timestamp)}</td>
                   <td>{log.description}</td>
+                  <td>{log.body_area ? BODY_AREA_LABEL[log.body_area] : '—'}</td>
                   <td className="num">{log.severity}</td>
                 </tr>
               ))}

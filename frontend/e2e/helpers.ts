@@ -34,3 +34,12 @@ export async function logSymptom(page: Page, description: string, severity: numb
 export function tableDescriptions(page: Page): Locator {
   return page.locator('.log-table tbody td.log-table__desc')
 }
+
+/** Pick a body area the way a mouse/touch user does: by tapping the figure. */
+export async function tapBodyArea(page: Page, area: string): Promise<void> {
+  await page
+    .locator('.body-map path', { has: page.locator('title', { hasText: new RegExp(`^${area}$`) }) })
+    .first()
+    .click()
+  await expect(page.locator('.body-map__status strong')).toHaveText(area)
+}

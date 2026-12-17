@@ -7,6 +7,7 @@ export function makeLog(overrides: Partial<SymptomLog> = {}): SymptomLog {
     description: 'Headache',
     severity: 5,
     timestamp: '2026-12-10T09:00:00Z',
+    body_area: null,
     ...overrides,
   }
 }
@@ -38,6 +39,7 @@ export function makeInsights(overrides: Partial<Insights> = {}): Insights {
     severe_count: 0,
     direction: { status: 'insufficient_data', recent_average: null, previous_average: null, change_percent: null },
     top_symptoms: [],
+    body_areas: [],
     time_of_day: null,
     severe_episodes: [],
     alerts: [],

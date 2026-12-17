@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 
+import { BODY_AREA_LABEL } from '../lib/bodyAreas'
 import { formatDate, formatTime } from '../lib/format'
 import type { SymptomLog } from '../types'
 import { SeverityBadge } from './SeverityBadge'
@@ -60,7 +61,10 @@ export function SymptomTable({ logs, highlightId }: SymptomTableProps) {
                   <time dateTime={log.timestamp}>{formatDate(log.timestamp)}</time>
                 </td>
                 <td className="log-table__time">{formatTime(log.timestamp)}</td>
-                <td className="log-table__desc">{log.description}</td>
+                <td className="log-table__desc">
+                  {log.description}
+                  {log.body_area && <span className="log-table__area">{BODY_AREA_LABEL[log.body_area]}</span>}
+                </td>
                 <td className="log-table__severity">
                   <SeverityBadge score={log.severity} />
                 </td>

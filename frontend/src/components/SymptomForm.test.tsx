@@ -124,4 +124,18 @@ describe('SymptomForm', () => {
     const sent = onSubmit.mock.calls[0]![0]
     expect(sent.timestamp).toBe(new Date('2026-12-01T09:30').toISOString())
   })
+
+  it('includes the chosen body area, and omits it when none is chosen', async () => {
+    const { user, onSubmit, description, save } = setup()
+    onSubmit.mockResolvedValue(makeLog())
+
+    await user.type(description, 'Lower back ache')
+    await user.click(screen.getByRole('radio', { name: /^5 —/ }))
+    await user.click(screen.getByRole('radio', { name: 'Lower back' }))
+    await user.click(save)
+
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ body_area: 'lower_back' })
+    // reset after saving
+    expect(await screen.findByRole('radio', { name: 'Not specified' })).toBeChecked()
+  })
 })
