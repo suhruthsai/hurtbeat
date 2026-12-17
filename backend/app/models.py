@@ -14,6 +14,24 @@ DESCRIPTION_MAX_LENGTH = 500
 SEVERITY_MIN = 1
 SEVERITY_MAX = 10
 
+# Where the symptom is felt. "Left"/"right" are the patient's own sides.
+# "general" covers symptoms not in one place (fatigue, fever, dizziness).
+BODY_AREAS: tuple[str, ...] = (
+    "head",
+    "neck",
+    "chest",
+    "abdomen",
+    "pelvis",
+    "upper_back",
+    "lower_back",
+    "left_arm",
+    "right_arm",
+    "left_leg",
+    "right_leg",
+    "general",
+)
+BODY_AREA_MAX_LENGTH = 16
+
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -38,6 +56,10 @@ class SymptomLog(Base):
             name="ck_symptom_logs_severity_range",
         ),
         CheckConstraint("length(trim(description)) > 0", name="ck_symptom_logs_description_not_blank"),
+        CheckConstraint(
+            "body_area IS NULL OR body_area IN (" + ", ".join(f"'{a}'" for a in BODY_AREAS) + ")",
+            name="ck_symptom_logs_body_area_known",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -45,6 +67,8 @@ class SymptomLog(Base):
     description: Mapped[str] = mapped_column(String(DESCRIPTION_MAX_LENGTH), nullable=False)
     severity: Mapped[int] = mapped_column(Integer, nullable=False)
     timestamp: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    # Optional: added after launch, so older rows have no location.
+    body_area: Mapped[str | None] = mapped_column(String(BODY_AREA_MAX_LENGTH), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=_utcnow)
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid

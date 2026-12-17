@@ -29,6 +29,7 @@ def test_valid_entry_returns_201_with_success_message(client: TestClient) -> Non
         "description": "Dull headache",
         "severity": 4,
         "timestamp": "2026-12-15T09:00:00Z",
+        "body_area": None,
     }
 
 

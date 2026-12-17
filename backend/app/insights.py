@@ -40,6 +40,7 @@ RED_FLAG_DAYS = 7
 
 MAX_SEVERE_EPISODES = 5
 MAX_TOP_SYMPTOMS = 3
+MAX_BODY_AREAS = 4
 
 # Common symptom concepts and the words patients use for them. Matching is on
 # word starts, case-insensitive, so "dizzy" matches "Dizzy spells".
@@ -128,6 +129,13 @@ class SymptomFrequency:
 
 
 @dataclass(frozen=True)
+class BodyAreaFrequency:
+    area: str
+    count: int
+    average_severity: float
+
+
+@dataclass(frozen=True)
 class TimeOfDayInsight:
     period: TimeOfDay
     average_severity: float
@@ -146,6 +154,7 @@ class Alert:
 class Insights:
     direction: DirectionInsight
     top_symptoms: list[SymptomFrequency]
+    body_areas: list[BodyAreaFrequency]
     time_of_day: TimeOfDayInsight | None
     severe_episodes: list[SymptomLog]
     severe_count: int
@@ -193,6 +202,19 @@ def top_symptoms(logs: Sequence[SymptomLog], limit: int = MAX_TOP_SYMPTOMS) -> l
     return [
         SymptomFrequency(symptom=concept, count=len(values), average_severity=_mean(values) or 0.0)
         for concept, values in ranked[:limit]
+    ]
+
+
+def body_area_frequency(logs: Sequence[SymptomLog], limit: int = MAX_BODY_AREAS) -> list[BodyAreaFrequency]:
+    """Where symptoms are felt, most frequent first; entries without a location are skipped."""
+    scores: dict[str, list[int]] = {}
+    for log in logs:
+        if log.body_area:
+            scores.setdefault(log.body_area, []).append(log.severity)
+    ranked = sorted(scores.items(), key=lambda item: (-len(item[1]), -sum(item[1]) / len(item[1]), item[0]))
+    return [
+        BodyAreaFrequency(area=area, count=len(values), average_severity=_mean(values) or 0.0)
+        for area, values in ranked[:limit]
     ]
 
 
@@ -271,6 +293,7 @@ def build_insights(logs: Sequence[SymptomLog], now: datetime, tz: ZoneInfo) -> I
     return Insights(
         direction=direction_of_travel(logs, now),
         top_symptoms=top_symptoms(logs),
+        body_areas=body_area_frequency(logs),
         time_of_day=worst_time_of_day(logs, tz),
         severe_episodes=severe_episodes(logs),
         severe_count=len(severe),

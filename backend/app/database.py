@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, create_engine
+from sqlalchemy import DateTime, create_engine, inspect, text
 from sqlalchemy.engine import Dialect, Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.types import TypeDecorator
@@ -62,3 +62,20 @@ def init_db(engine: Engine) -> None:
     from app import models  # noqa: F401  (register models on Base.metadata)
 
     Base.metadata.create_all(engine)
+    _add_missing_columns(engine)
+
+
+def _add_missing_columns(engine: Engine) -> None:
+    """Minimal forward-only migration for databases created before a column existed.
+
+    `create_all` never alters existing tables, so a database from an earlier
+    version would lack `body_area` and every query would fail. Adding a
+    nullable column is safe and keeps existing data. (SQLite can't add a CHECK
+    constraint with ALTER TABLE; the API validates the value, and new databases
+    get the constraint from `create_all`.) Alembic is the right tool once
+    migrations become more than additive.
+    """
+    columns = {column["name"] for column in inspect(engine).get_columns("symptom_logs")}
+    if "body_area" not in columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE symptom_logs ADD COLUMN body_area VARCHAR(16)"))

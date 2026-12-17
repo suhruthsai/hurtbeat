@@ -15,6 +15,7 @@ from app.repository import SymptomRepository
 from app.schemas import (
     PATIENT_ID_PATTERN,
     AlertOut,
+    BodyAreaFrequencyOut,
     DirectionOut,
     ErrorResponse,
     InsightsResponse,
@@ -58,6 +59,7 @@ def create_symptom(
         description=payload.description,
         severity=payload.severity,
         timestamp=resolve_timestamp(payload.timestamp, now),
+        body_area=payload.body_area,
     )
     return SymptomCreatedResponse(message="Symptom logged successfully.", data=SymptomRead.model_validate(log))
 
@@ -143,6 +145,10 @@ def symptom_insights(patient_id: PatientIdPath, repo: Repo, now: Now, zone: Zone
         top_symptoms=[
             SymptomFrequencyOut(symptom=s.symptom, count=s.count, average_severity=s.average_severity)
             for s in result.top_symptoms
+        ],
+        body_areas=[
+            BodyAreaFrequencyOut(area=a.area, count=a.count, average_severity=a.average_severity)
+            for a in result.body_areas
         ],
         time_of_day=(
             TimeOfDayOut(

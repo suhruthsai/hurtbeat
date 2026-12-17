@@ -38,6 +38,19 @@ SYMPTOMS = [
 ]
 
 
+# Where each seeded symptom is felt, so the body map has a realistic story.
+BODY_AREA_FOR = {
+    "Throbbing headache on the left side": "head",
+    "Headache with sensitivity to light": "head",
+    "Nausea with headache": "abdomen",
+    "Dull pressure behind the eyes": "head",
+    "Visual aura (zig-zag lines) before headache": "head",
+    "Neck stiffness and tension": "neck",
+    "Fatigue after poor sleep": "general",
+    "Dizziness when standing up": "general",
+}
+
+
 def _severity_for(day: int, rng: random.Random) -> int:
     if day < 18:  # untreated: worsening
         base = 4 + day * 0.2
@@ -68,11 +81,13 @@ def seed(reset: bool, database_url: str | None = None) -> int:
             for _ in range(rng.choice([1, 1, 1, 2])):
                 when = start + timedelta(days=day, hours=rng.randint(7, 22), minutes=rng.choice([0, 15, 30, 45]))
                 try:
+                    description = rng.choice(SYMPTOMS)
                     repo.add(
                         patient_id=PATIENT_ID,
-                        description=rng.choice(SYMPTOMS),
+                        description=description,
                         severity=_severity_for(day, rng),
                         timestamp=when,
+                        body_area=BODY_AREA_FOR.get(description),
                     )
                     created += 1
                 except DuplicateSymptomError:

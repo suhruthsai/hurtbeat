@@ -24,12 +24,21 @@ class SymptomRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def add(self, *, patient_id: str, description: str, severity: int, timestamp: datetime) -> SymptomLog:
+    def add(
+        self,
+        *,
+        patient_id: str,
+        description: str,
+        severity: int,
+        timestamp: datetime,
+        body_area: str | None = None,
+    ) -> SymptomLog:
         log = SymptomLog(
             patient_id=patient_id,
             description=description,
             severity=severity,
             timestamp=timestamp,
+            body_area=body_area,
         )
         self._session.add(log)
         try:

@@ -27,6 +27,7 @@ def test_seed_creates_valid_chronological_logs(tmp_path: Path) -> None:
 
     assert created == len(logs) >= 20
     assert all(1 <= log.severity <= 10 for log in logs)
+    assert all(log.body_area is not None for log in logs)
     assert [log.timestamp for log in logs] == sorted(log.timestamp for log in logs)
 
 

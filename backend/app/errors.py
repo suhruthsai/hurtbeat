@@ -32,6 +32,7 @@ _FRIENDLY_MESSAGES: dict[str, str] = {
     "datetime_parsing": "Timestamp must be a valid ISO 8601 date and time.",
     "datetime_from_date_parsing": "Timestamp must be a valid ISO 8601 date and time.",
     "extra_forbidden": "Unexpected field.",
+    "literal_error": "Choose one of the listed options.",
     "json_invalid": "Request body is not valid JSON.",
 }
 
@@ -41,6 +42,7 @@ _FIELD_SPECIFIC: dict[tuple[str, str], str] = {
     ),
     ("days", "greater_than_equal"): "days must be between 1 and 365.",
     ("days", "less_than_equal"): "days must be between 1 and 365.",
+    ("body_area", "literal_error"): "Choose a body area from the map, or leave it empty.",
 }
 
 

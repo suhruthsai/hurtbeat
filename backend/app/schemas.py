@@ -20,13 +20,19 @@ from pydantic import (
     field_validator,
 )
 
-from app.models import DESCRIPTION_MAX_LENGTH, PATIENT_ID_MAX_LENGTH, SEVERITY_MAX, SEVERITY_MIN
+from app.models import BODY_AREAS, DESCRIPTION_MAX_LENGTH, PATIENT_ID_MAX_LENGTH, SEVERITY_MAX, SEVERITY_MIN
 
 # Letters, digits, '-' and '_'; must start with a letter or digit. Restricting
 # the alphabet keeps IDs safe to place in URLs and log lines.
 PATIENT_ID_PATTERN = rf"^[A-Za-z0-9][A-Za-z0-9_-]{{0,{PATIENT_ID_MAX_LENGTH - 1}}}$"
 
 PatientId = Annotated[str, StringConstraints(pattern=PATIENT_ID_PATTERN)]
+
+BodyArea = Literal[
+    "head", "neck", "chest", "abdomen", "pelvis", "upper_back", "lower_back",
+    "left_arm", "right_arm", "left_leg", "right_leg", "general",
+]
+assert set(BodyArea.__args__) == set(BODY_AREAS), "schema and model body areas must match"  # type: ignore[attr-defined]
 
 
 class SymptomCreate(BaseModel):
@@ -41,6 +47,7 @@ class SymptomCreate(BaseModel):
                     "description": "Throbbing headache behind the eyes",
                     "severity": 6,
                     "timestamp": "2026-12-16T08:30:00Z",
+                    "body_area": "head",
                 }
             ]
         },
@@ -53,6 +60,10 @@ class SymptomCreate(BaseModel):
     timestamp: AwareDatetime | None = Field(
         default=None,
         description="When the symptom occurred (ISO 8601 with timezone). Defaults to now.",
+    )
+    body_area: BodyArea | None = Field(
+        default=None,
+        description="Where it is felt (the patient's own left/right). Optional.",
     )
 
     @field_validator("description")
@@ -88,6 +99,7 @@ class SymptomRead(BaseModel):
     description: str
     severity: int
     timestamp: datetime
+    body_area: str | None = None
 
 
 class SymptomCreatedResponse(BaseModel):
@@ -131,6 +143,12 @@ class SymptomFrequencyOut(BaseModel):
     average_severity: float
 
 
+class BodyAreaFrequencyOut(BaseModel):
+    area: str
+    count: int
+    average_severity: float
+
+
 class TimeOfDayOut(BaseModel):
     period: Literal["morning", "afternoon", "evening", "night"]
     average_severity: float
@@ -156,6 +174,7 @@ class InsightsResponse(BaseModel):
     severe_count: int
     direction: DirectionOut
     top_symptoms: list[SymptomFrequencyOut]
+    body_areas: list[BodyAreaFrequencyOut] = Field(description="Most affected areas, most frequent first")
     time_of_day: TimeOfDayOut | None
     severe_episodes: list[SymptomRead]
     alerts: list[AlertOut]
