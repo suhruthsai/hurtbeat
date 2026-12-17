@@ -4,12 +4,12 @@
 
 > Built for the **HealthTrack — Patient Symptom Tracker** build-round brief. Hurtbeat is the product name.
 
-A web application where patients log symptoms with a 1–10 severity score, review them in a
-chronological table, see a 30-day severity trend with plain-language insights, and print a one-page
-report to take to their doctor.
+A web application where patients log symptoms with a 1–10 severity score and where they feel them,
+review them in a chronological table, see their last 30 days as a "rhythm strip" and trend chart with
+plain-language insights, and print a one-page report to take to their doctor.
 
 **Stack:** FastAPI · SQLAlchemy 2 · SQLite · Pydantic v2 (backend) — React 19 · TypeScript · Vite · Recharts (frontend)
-**Tests:** 120 backend (pytest, ~98% coverage) · 75 frontend unit (Vitest, ~98% lines) · 18 end-to-end (Playwright) — all run in GitHub Actions CI
+**Tests:** 143 backend (pytest, ~98% coverage) · 107 frontend unit (Vitest, ~97% lines) · 32 end-to-end (Playwright, including axe-core WCAG 2.1 AA scans in both themes), all run in GitHub Actions CI
 
 ---
 
@@ -87,7 +87,12 @@ There are no secrets in this project; `.env` files are git-ignored and `backend/
 | **Insights** in plain language: direction of travel (last 14 days vs the 14 before), most frequent symptoms, worst time of day, severe entries, logging adherence | The brief promises "insights to healthcare providers". A chart alone leaves the interpretation to the reader | [`backend/app/insights.py`](backend/app/insights.py), [`frontend/src/lib/insights.ts`](frontend/src/lib/insights.ts) |
 | **Safety prompts**: red-flag phrases (e.g. chest pain, difficulty breathing) in the last 7 days, or 3+ severe scores in 3 days | A symptom tracker will see emergencies; it should point people to care, never diagnose | `alerts()` in `insights.py` |
 | **Doctor report** (`#/report`): one page with the trend, observations, frequent symptoms, worst episodes, the patient's own questions and the full log, with a print stylesheet for paper / PDF | It turns the data into the thing a patient actually brings to an appointment | [`DoctorReport.tsx`](frontend/src/components/DoctorReport.tsx) |
+| **Rhythm strip**: the last 30 days as one bar per day, height and colour from that day's severity, a flat dotted baseline for days with nothing logged; tap a day to filter the log | The product's signature view: a month's pattern readable in one glance, including adherence gaps | [`RhythmStrip.tsx`](frontend/src/components/RhythmStrip.tsx) |
+| **Body map** (optional): tap where it hurts on front/back figures; locations feed insights ("Head is the most affected area") and a heat map in the report | Location is one of the first things a clinician asks; free text is unreliable for it | [`BodyMap.tsx`](frontend/src/components/BodyMap.tsx), `body_area` in [`models.py`](backend/app/models.py) |
+| **Low-light mode**: a dim, warm theme designed for migraine and light sensitivity; follows the OS until chosen, applied before first paint (no white flash) | The people most likely to log symptoms are often the most light-sensitive | [`useTheme.ts`](frontend/src/hooks/useTheme.ts), `styles.css` |
+| **Faster logging**: one-tap chips for recent symptoms (restoring their location) and voice dictation where the browser supports it | Recurring symptoms are the norm; typing can hurt | [`recent.ts`](frontend/src/lib/recent.ts), [`useDictation.ts`](frontend/src/hooks/useDictation.ts) |
 | **Phone layout**: the log restacks into rows below 640 px; verified by an e2e test at 375 px | Patients log symptoms on their phones | `styles.css`, `e2e/insights-and-report.spec.ts` |
+| **Accessibility gate**: axe-core WCAG 2.1 AA scans on every screen and state, in both themes and at phone width | Health tools must work for everyone; the scans already caught contrast and ARIA bugs | [`e2e/accessibility.spec.ts`](frontend/e2e/accessibility.spec.ts) |
 
 ---
 
@@ -178,6 +183,7 @@ curl http://127.0.0.1:8000/api/patients/patient-001/symptoms
 | `description` | varchar(500) | trimmed, non-blank (`CHECK length(trim(description)) > 0`) |
 | `severity` | integer | `CHECK severity BETWEEN 1 AND 10` |
 | `timestamp` | datetime (UTC) | when the symptom occurred; defaults to now; `UNIQUE (patient_id, timestamp)` |
+| `body_area` | varchar(16), nullable | optional; one of 12 areas (`head`, `neck`, `chest`, …, `general`); left/right are the patient's own sides |
 | `created_at` | datetime (UTC) | when the row was written (audit) |
 
 ---
@@ -244,6 +250,22 @@ wording ("dizzy", "migraine") to concepts. That's transparent but limited, and t
 where an LLM could later *assist*, behind the same tested interface. The API returns structured
 data; the wording lives in the frontend (`lib/insights.ts`) so it can be tested and translated.
 
+**Body map: optional, closed vocabulary, patient's own left/right.** Location is optional so logging
+stays fast. The 12 areas are a closed set validated in the API and by a CHECK constraint, so data stays
+analysable (free-text locations are not). Front and back figures carry R/L markers because "left" on a
+front-facing figure is the viewer's right, a classic source of charting errors. Adding the column
+needed a migration for existing databases: `init_db` adds the nullable column if it is missing
+(forward-only, idempotent, tested against a previous-version database). Alembic is the next step.
+
+**Dictation is opt-in and says where audio goes.** The Web Speech API is used only where the browser
+provides it. In Chrome it sends audio to the vendor's speech service, which matters for health data,
+so the button states this. No audio passes through Hurtbeat's own backend.
+
+**Resilience: normalise at the edge, contain failures.** API responses are normalised in one place, so
+fields added later default safely if an older backend omits them (e.g. mid-deploy), and every panel
+sits in an error boundary, so one rendering bug can't blank the page the patient is typing in. Both
+came from a real crash found while verifying in the browser.
+
 **The report uses a print stylesheet, not a PDF library.** The browser's "Save as PDF" produces a
 real, searchable PDF with zero extra dependencies, and the report stays ordinary, accessible HTML.
 The print CSS sets A4 margins, repeats table headers, avoids splitting rows and starts the full log
@@ -289,8 +311,8 @@ frontend/
   e2e/                Playwright end-to-end specs
   src/
     api/              fetch client, error classification, endpoints
-    hooks/            usePatientData (logs, trend, insights), useHashView
-    components/       form, severity scale, table, chart, insights, doctor report
+    hooks/            usePatientData (logs, trend, insights), useHashView, useTheme, useDictation
+    components/       form, severity scale, body map, rhythm strip, table, chart, insights, doctor report
     lib/              validation, insight wording, severity bands, formatting
     App.tsx           page layout
 docs/DEMO_SCRIPT.md   outline for the demo video

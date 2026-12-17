@@ -16,11 +16,16 @@ http://localhost:5173 and http://127.0.0.1:8000/docs in two tabs.
 4. Stop the backend (Ctrl+C) and submit → error alert, input kept, "Try again".
    Restart the backend → Try again → saved.
 5. Back-date an entry with "Earlier" → it lands in its chronological position, not at the end.
-6. Insights panel: "Severity is down 32%" (the seeded treatment effect), most frequent symptom,
+6. Rhythm strip: point out the red early days, the amber middle and the green recovery, and the gaps
+   where nothing was logged. Click the 10/10 day → the log filters to that episode.
+7. Log a symptom with the body map (tap "Head" on the figure); note R/L are the patient's own sides.
+   Tap a "Recent" chip → description and location refill in one tap. Mention dictation.
+8. Insights panel: "Severity is down 32%" (the seeded treatment effect), most frequent symptom,
    severe entries. Log "Chest pain when climbing stairs" → an urgent safety prompt appears.
-7. Click **Doctor report** → walk the page top to bottom, type a question for the doctor, then
-   Print → show the clean A4 preview ("Save as PDF").
-8. Narrow the window to phone width → the log restacks, nothing scrolls sideways.
+9. Click **Doctor report** → walk the page top to bottom (rhythm strip, body heat map, severe
+   episodes), type a question for the doctor, then Print → show the clean A4 preview.
+10. Toggle **Low-light** → explain why: migraine and photophobia patients; no white flash on load.
+11. Narrow the window to phone width → the log restacks, nothing scrolls sideways.
 
 ## 3. Architecture (1.5 min) — show the README diagram
 - Layered backend: routes (thin) → schemas (validation) → repository (only SQL) → model.
