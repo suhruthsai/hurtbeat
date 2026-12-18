@@ -289,6 +289,11 @@ button, input, textarea {
 .panel--form {
   position: sticky;
   top: 20px;
+  /* A pinned panel taller than the window would hide its own Save button:
+     cap it to the window and let it scroll inside instead. */
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 @media (max-width: 900px) {

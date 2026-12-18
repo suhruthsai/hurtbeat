@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { descriptionField, fillSymptom, logSymptom, openPatient, tableDescriptions, uniquePatientId } from './helpers'
+import { API_URL } from './ports'
 
 test.describe('symptom tracking', () => {
   test.beforeEach(async ({ page }) => {
@@ -173,4 +174,37 @@ test('a half-typed entry survives a page reload', async ({ page }) => {
   await expect(page.getByRole('status').filter({ hasText: 'Logged' })).toBeVisible()
   await page.reload()
   await expect(descriptionField(page)).toHaveValue('') // no stale draft after saving
+})
+
+test.describe('on a short laptop screen', () => {
+  test.use({ viewport: { width: 1280, height: 720 } })
+
+  test('Save entry stays reachable when the log is long', async ({ page, request }) => {
+    // A long history makes the page much taller than the pinned form panel's
+    // column, which is when a sticky panel taller than the window hides its
+    // own Save button.
+    const patientId = uniquePatientId()
+    for (let day = 1; day <= 24; day++) {
+      const response = await request.post(`${API_URL}/api/symptoms`, {
+        data: {
+          patient_id: patientId,
+          description: `Headache day ${day}`,
+          severity: (day % 10) + 1,
+          timestamp: new Date(Date.now() - day * 86_400_000).toISOString(),
+        },
+      })
+      expect(response.status()).toBe(201)
+    }
+    await openPatient(page, patientId)
+
+    // Read down the log first, so the form panel is pinned to the top. A pinned
+    // panel must fit the window, or its Save button is out of reach.
+    await page.evaluate(() => window.scrollTo(0, 700))
+    const panel = await page.locator('.panel--form').boundingBox()
+    expect(panel!.y + panel!.height).toBeLessThanOrEqual(720)
+
+    const save = page.getByRole('button', { name: 'Save entry' })
+    await save.scrollIntoViewIfNeeded()
+    await expect(save).toBeInViewport()
+  })
 })
