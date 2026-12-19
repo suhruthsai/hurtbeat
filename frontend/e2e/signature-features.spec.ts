@@ -80,3 +80,34 @@ test('low-light choice persists across reloads', async ({ page }) => {
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', expected)
 })
+
+/** Screen point for a viewBox point on the front figure (viewBox 0 0 100 228). */
+async function frontFigurePoint(page: import('@playwright/test').Page, x: number, y: number) {
+  const svg = page.locator('.body-map svg').first()
+  await svg.scrollIntoViewIfNeeded()
+  const box = (await svg.boundingBox())!
+  return { x: box.x + (x / 100) * box.width, y: box.y + (y / 228) * box.height }
+}
+
+test('body map: a click in the gap beside an arm still picks the arm', async ({ page }) => {
+  // The arms are only a few pixels wide; the gap next to them used to do nothing.
+  const point = await frontFigurePoint(page, 14, 70)
+  await page.mouse.move(point.x, point.y)
+  await expect(page.locator('.body-map svg').first().locator('path.is-hovered')).toHaveCount(1)
+
+  await page.mouse.click(point.x, point.y)
+
+  await expect(page.locator('.body-map__status strong')).toHaveText('Right arm')
+})
+
+test.describe('body map on a touchscreen phone', () => {
+  test.use({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true })
+
+  test('a fingertip tap near the neck picks the neck', async ({ page }) => {
+    const point = await frontFigurePoint(page, 59, 34)
+
+    await page.touchscreen.tap(point.x, point.y)
+
+    await expect(page.locator('.body-map__status strong')).toHaveText('Neck')
+  })
+})

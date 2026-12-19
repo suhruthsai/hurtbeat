@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
@@ -74,6 +74,59 @@ describe('BodyMap', () => {
     await user.click(screen.getByText('Whole body / not one place', { selector: 'button' }))
 
     expect(screen.getByRole('radio', { name: 'Whole body / not one place' })).toBeChecked()
+  })
+})
+
+describe('BodyMap: taps that miss the thin parts', () => {
+  // jsdom has no layout, so give the front figure a real size: 100 x 228 px,
+  // which makes screen pixels equal to viewBox units.
+  function renderSized(onChange = vi.fn()) {
+    const utils = render(<Controlled onChange={onChange} />)
+    const front = utils.container.querySelector('svg')!
+    vi.spyOn(front, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 228))
+    return { ...utils, front, onChange }
+  }
+
+  it('a tap in the gap beside an arm picks the arm', () => {
+    const { front, onChange } = renderSized()
+
+    fireEvent.click(front, { clientX: 14, clientY: 70 })
+
+    expect(onChange).toHaveBeenLastCalledWith('right_arm')
+    expect(screen.getByRole('radio', { name: 'Right arm' })).toBeChecked()
+  })
+
+  it('highlights the part a pointer is aiming at, and clears it on leave', () => {
+    const { container, front } = renderSized()
+
+    fireEvent.pointerMove(front, { clientX: 58, clientY: 34 })
+    expect(region(container, 'Neck')).toHaveClass('is-hovered')
+    expect(front).toHaveClass('is-aiming')
+
+    fireEvent.pointerLeave(front)
+    expect(region(container, 'Neck')).not.toHaveClass('is-hovered')
+  })
+
+  it('a tap far from every part does nothing', () => {
+    const { front, onChange } = renderSized()
+
+    fireEvent.pointerMove(front, { clientX: 2, clientY: 2 })
+    fireEvent.click(front, { clientX: 2, clientY: 2 })
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(front).not.toHaveClass('is-aiming')
+  })
+
+  it('ignores taps when disabled, and when the figure has no size yet', () => {
+    const onChange = vi.fn()
+    const { container, rerender } = render(<BodyMap value={null} onChange={onChange} disabled />)
+    const front = container.querySelector('svg')!
+
+    fireEvent.click(front, { clientX: 50, clientY: 18 })
+    rerender(<BodyMap value={null} onChange={onChange} />)
+    fireEvent.click(container.querySelector('svg')!, { clientX: 50, clientY: 18 }) // jsdom: zero-size box
+
+    expect(onChange).not.toHaveBeenCalled()
   })
 })
 

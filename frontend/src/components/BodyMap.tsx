@@ -1,52 +1,18 @@
-import { useId, useState } from 'react'
+import { useId, useState, type MouseEvent, type PointerEvent } from 'react'
 
 import { BODY_AREA_LABEL, BODY_AREAS } from '../lib/bodyAreas'
+import { BACK, FRONT, nearestArea, VIEW_H, VIEW_W, type Shape } from '../lib/bodyGeometry'
 import type { BodyArea } from '../types'
 
-/* ---------- Figure geometry (viewBox 0 0 100 228) ---------- */
-
-const rect = (x: number, y: number, w: number, h: number, r: number) =>
-  `M${x + r},${y}h${w - 2 * r}a${r},${r} 0 0 1 ${r},${r}v${h - 2 * r}a${r},${r} 0 0 1 -${r},${r}h-${w - 2 * r}a${r},${r} 0 0 1 -${r},-${r}v-${h - 2 * r}a${r},${r} 0 0 1 ${r},-${r}z`
-const circle = (cx: number, cy: number, r: number) => `M${cx - r},${cy}a${r},${r} 0 1,0 ${2 * r},0a${r},${r} 0 1,0 -${2 * r},0`
-
-interface Shape {
-  area: BodyArea
-  d: string
+/** Where a pointer event lands, in the figure's viewBox units. */
+function pointInFigure(event: MouseEvent<SVGSVGElement> | PointerEvent<SVGSVGElement>): { x: number; y: number } | null {
+  const bounds = event.currentTarget.getBoundingClientRect()
+  if (!bounds.width || !bounds.height) return null
+  return {
+    x: ((event.clientX - bounds.left) / bounds.width) * VIEW_W,
+    y: ((event.clientY - bounds.top) / bounds.height) * VIEW_H,
+  }
 }
-
-const HEAD = circle(50, 18, 12)
-const NECK = rect(45, 31, 10, 7, 2)
-const ARM_VIEWER_LEFT = rect(18, 40, 11, 66, 5)
-const ARM_VIEWER_RIGHT = rect(71, 40, 11, 66, 5)
-const LEG_VIEWER_LEFT = rect(34, 118, 14, 96, 6)
-const LEG_VIEWER_RIGHT = rect(52, 118, 14, 96, 6)
-const PELVIS = rect(33, 97, 34, 19, 6)
-
-// Front view faces the viewer, so the patient's right is on the viewer's left.
-const FRONT: Shape[] = [
-  { area: 'head', d: HEAD },
-  { area: 'neck', d: NECK },
-  { area: 'chest', d: rect(31, 39, 38, 31, 8) },
-  { area: 'abdomen', d: rect(33, 71, 34, 25, 3) },
-  { area: 'pelvis', d: PELVIS },
-  { area: 'right_arm', d: ARM_VIEWER_LEFT },
-  { area: 'left_arm', d: ARM_VIEWER_RIGHT },
-  { area: 'right_leg', d: LEG_VIEWER_LEFT },
-  { area: 'left_leg', d: LEG_VIEWER_RIGHT },
-]
-
-// Back view: the patient's left is on the viewer's left.
-const BACK: Shape[] = [
-  { area: 'head', d: HEAD },
-  { area: 'neck', d: NECK },
-  { area: 'upper_back', d: rect(31, 39, 38, 36, 8) },
-  { area: 'lower_back', d: rect(33, 76, 34, 20, 3) },
-  { area: 'pelvis', d: PELVIS },
-  { area: 'left_arm', d: ARM_VIEWER_LEFT },
-  { area: 'right_arm', d: ARM_VIEWER_RIGHT },
-  { area: 'left_leg', d: LEG_VIEWER_LEFT },
-  { area: 'right_leg', d: LEG_VIEWER_RIGHT },
-]
 
 interface FigureProps {
   caption: string
@@ -58,16 +24,42 @@ interface FigureProps {
 }
 
 function Figure({ caption, shapes, sides, regionClass, regionStyle, onPick }: FigureProps) {
+  const [hovered, setHovered] = useState<BodyArea | null>(null)
+
+  // The whole figure is the tap target: a direct hit picks that part, and a
+  // tap in a gap or just beside a thin part picks the nearest one.
+  const areaAt = (event: MouseEvent<SVGSVGElement> | PointerEvent<SVGSVGElement>): BodyArea | null => {
+    const hit = (event.target as Element).closest?.('[data-area]')?.getAttribute('data-area') as BodyArea | null
+    if (hit) return hit
+    const point = pointInFigure(event)
+    return point ? nearestArea(shapes, point.x, point.y) : null
+  }
+  const interactive = onPick
+    ? {
+        onClick: (event: MouseEvent<SVGSVGElement>) => {
+          const area = areaAt(event)
+          if (area) onPick(area)
+        },
+        onPointerMove: (event: PointerEvent<SVGSVGElement>) => setHovered(areaAt(event)),
+        onPointerLeave: () => setHovered(null),
+      }
+    : {}
+
   return (
     <figure className="body-figure">
-      <svg viewBox="0 0 100 228" focusable="false">
+      <svg
+        viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+        focusable="false"
+        className={onPick ? `is-interactive${hovered ? ' is-aiming' : ''}` : undefined}
+        {...interactive}
+      >
         {shapes.map((shape) => (
           <path
             key={shape.area}
             d={shape.d}
-            className={regionClass(shape.area)}
+            data-area={shape.area}
+            className={`${regionClass(shape.area)}${onPick && hovered === shape.area ? ' is-hovered' : ''}`}
             style={regionStyle?.(shape.area)}
-            onClick={onPick ? () => onPick(shape.area) : undefined}
           >
             <title>{BODY_AREA_LABEL[shape.area]}</title>
           </path>

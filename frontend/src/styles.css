@@ -524,9 +524,14 @@ button, input, textarea {
 
 .body-figure svg {
   display: block;
-  width: 84px;
+  width: 112px;
   height: auto;
   overflow: visible;
+  touch-action: manipulation; /* no double-tap zoom delay on phones */
+}
+
+.body-figure svg.is-aiming {
+  cursor: pointer;
 }
 
 .body-figure figcaption {
@@ -549,7 +554,8 @@ button, input, textarea {
   transition: fill 120ms;
 }
 
-.body-region:hover {
+.body-region:hover,
+.body-region.is-hovered {
   fill: var(--accent-soft);
   stroke: var(--accent);
 }
@@ -559,7 +565,8 @@ button, input, textarea {
   stroke-width: 2;
 }
 
-.body-region.is-selected {
+.body-region.is-selected,
+.body-region.is-selected.is-hovered {
   fill: var(--accent);
   stroke: var(--accent);
 }
