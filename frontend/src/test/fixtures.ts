@@ -60,7 +60,7 @@ export function makeSummary(overrides: Partial<SummaryResponse> = {}): SummaryRe
     end_date: '2026-12-16',
     total_entries: 6,
     source: 'ai',
-    model: 'grok-4.7',
+    model: 'openai/gpt-oss-120b',
     notice: null,
     summary: {
       overview: 'Headaches on most days, mostly moderate, easing over the last two weeks.',

@@ -21,7 +21,7 @@ def test_settings_default_values(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("HURTBEAT_DATABASE_URL", raising=False)
     monkeypatch.delenv("HURTBEAT_CORS_ORIGINS", raising=False)
 
-    settings = load_settings()
+    settings = load_settings(env_file=None)  # ignore any local backend/.env
 
     assert settings.database_url == DEFAULT_DATABASE_URL
     assert "http://localhost:5173" in settings.cors_origins
@@ -31,7 +31,7 @@ def test_settings_read_from_environment(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setenv("HURTBEAT_DATABASE_URL", "sqlite:///./other.db")
     monkeypatch.setenv("HURTBEAT_CORS_ORIGINS", " https://a.example , ,https://b.example ")
 
-    settings = load_settings()
+    settings = load_settings(env_file=None)  # ignore any local backend/.env
 
     assert settings.database_url == "sqlite:///./other.db"
     assert settings.cors_origins == ("https://a.example", "https://b.example")

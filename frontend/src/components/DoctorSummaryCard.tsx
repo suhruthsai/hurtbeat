@@ -23,7 +23,7 @@ interface DoctorSummaryCardProps {
 const defaultLoad = (patientId: string) => symptomsApi.summary(patientId, { timeZone: browserTimeZone() })
 
 /**
- * A short summary for the doctor, written on request. The server uses Grok
+ * A short summary for the doctor, written on request. The server uses an AI model on Groq
  * when it's configured and fixed rules otherwise; the card always says which,
  * and never runs until the patient asks (the AI call costs money and sends
  * their entries to an external service).
@@ -62,7 +62,7 @@ export function DoctorSummaryCard({ patientId, onUseQuestions, load = defaultLoa
       {state.status === 'idle' && (
         <p className="report__muted">
           A few sentences a doctor can read in a minute. If AI summaries are turned on, your entries from the last 30 days
-          (not your patient ID) are sent to xAI’s Grok to write it; otherwise it’s built by fixed rules on this server.
+          (not your patient ID) are sent to Groq, an AI service, to write it; otherwise it’s built by fixed rules on this server.
         </p>
       )}
 
@@ -88,7 +88,7 @@ export function DoctorSummaryCard({ patientId, onUseQuestions, load = defaultLoa
         <div className="doctor-summary__body">
           <p className="doctor-summary__source">
             <span className={`source-chip source-chip--${result.source}`}>
-              {fromAi ? `AI summary · ${result.model ?? 'Grok'}` : 'Rule-based summary'}
+              {fromAi ? `AI summary · ${result.model ?? 'Groq'}` : 'Rule-based summary'}
             </span>
           </p>
           {result.notice && (

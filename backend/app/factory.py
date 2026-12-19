@@ -12,7 +12,7 @@ from app.api.symptoms import router as symptoms_router
 from app.config import Settings, load_settings
 from app.database import create_db_engine, create_session_factory, init_db
 from app.errors import register_error_handlers
-from app.summary import GrokSummarizer
+from app.summary import GroqSummarizer
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -20,13 +20,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     engine = create_db_engine(settings.database_url)
     init_db(engine)
     summarizer = (
-        GrokSummarizer(
-            api_key=settings.xai_api_key,
+        GroqSummarizer(
+            api_key=settings.groq_api_key,
             model=settings.summary_model,
-            base_url=settings.xai_base_url,
+            base_url=settings.groq_base_url,
             timeout_seconds=settings.summary_timeout_seconds,
         )
-        if settings.xai_api_key
+        if settings.groq_api_key
         else None
     )
 

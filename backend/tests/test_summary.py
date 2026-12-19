@@ -1,6 +1,6 @@
-"""Doctor summary: Grok when configured, rules otherwise, never an error.
+"""Doctor summary: an AI model on Groq when configured, rules otherwise, never an error.
 
-The AI is never called for real: GrokSummarizer gets an httpx MockTransport, and
+The AI is never called for real: GroqSummarizer gets an httpx MockTransport, and
 the endpoint tests swap the summarizer through the FastAPI dependency.
 """
 
@@ -18,14 +18,14 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.config import Settings, load_settings
+from app.config import Settings, load_settings, read_env_file
 from app.dependencies import get_summarizer
 from app.factory import create_app
 from app.insights import build_insights
 from app.models import SymptomLog
 from app.summary import (
     DoctorSummary,
-    GrokSummarizer,
+    GroqSummarizer,
     SummaryFacts,
     SummaryUnavailableError,
     rule_based_summary,
@@ -37,7 +37,6 @@ UTC = ZoneInfo("UTC")
 GOOD = {
     "overview": "Headaches on most days, mostly moderate, easing over the last two weeks.",
     "patterns": ["Headache is the most frequent symptom.", "Worse in the evening."],
-    "notable_episodes": ["2026-12-10 21:00: throbbing headache (9/10)"],
     "questions_for_doctor": ["Should I keep taking the new medication?"],
 }
 
@@ -68,25 +67,21 @@ def facts_for(logs: list[SymptomLog]) -> SummaryFacts:
     )
 
 
-def grok_reply(content: dict[str, object] | str, status: str = "completed") -> dict[str, object]:
-    text = content if isinstance(content, str) else json.dumps(content)
+def groq_reply(content: dict[str, object] | str | None, finish_reason: str = "stop") -> dict[str, object]:
+    text = content if content is None or isinstance(content, str) else json.dumps(content)
     return {
-        "id": "resp_1",
-        "object": "response",
-        "status": status,
-        "model": "grok-4.7",
-        "output": [
-            {"type": "reasoning", "summary": []},
-            {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": text}]},
-        ],
+        "id": "chatcmpl-1",
+        "object": "chat.completion",
+        "model": "openai/gpt-oss-120b",
+        "choices": [{"index": 0, "finish_reason": finish_reason, "message": {"role": "assistant", "content": text}}],
     }
 
 
-def grok(handler: Callable[[httpx.Request], httpx.Response]) -> GrokSummarizer:
-    return GrokSummarizer(
+def groq(handler: Callable[[httpx.Request], httpx.Response]) -> GroqSummarizer:
+    return GroqSummarizer(
         api_key="test-key",
-        model="grok-4.7",
-        base_url="https://api.grok.test/v1",
+        model="openai/gpt-oss-120b",
+        base_url="https://api.groq.test/openai/v1",
         timeout_seconds=5,
         transport=httpx.MockTransport(handler),
     )
@@ -156,7 +151,7 @@ def test_rules_summary_mentions_the_worst_time_of_day() -> None:
 
 
 class FakeSummarizer:
-    model = "grok-test"
+    model = "test-model"
 
     def __init__(self, error: str | None = None) -> None:
         self.calls = 0
@@ -166,7 +161,7 @@ class FakeSummarizer:
         self.calls += 1
         if self.error:
             raise SummaryUnavailableError(self.error)
-        return DoctorSummary.model_validate(GOOD)
+        return DoctorSummary.model_validate({**GOOD, "notable_episodes": []})
 
 
 def test_no_entries_never_calls_the_ai() -> None:
@@ -191,7 +186,7 @@ def test_ai_failure_falls_back_with_the_reason() -> None:
     assert result.notice == "The AI service took too long to respond. Showing a summary built from rules instead."
 
 
-# --- GrokSummarizer against a mock xAI API ---------------------------------------
+# --- GroqSummarizer against a mock Groq API ---------------------------------------
 
 
 def test_request_is_private_strict_and_structured() -> None:
@@ -199,22 +194,33 @@ def test_request_is_private_strict_and_structured() -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
-        return httpx.Response(200, json=grok_reply(GOOD))
+        return httpx.Response(200, json=groq_reply(GOOD))
 
-    summary = grok(handler).summarize(facts_for(SAMPLE))
+    summary = groq(handler).summarize(facts_for(SAMPLE))
 
     assert summary.overview == GOOD["overview"]
+    # Dates and scores are never left to the AI: episodes come from the database.
+    assert summary.notable_episodes == ["26 Nov, 12:00: Throbbing headache (8/10)", "28 Nov, 12:00: Nausea with headache (7/10)"]
+    assert "notable_episodes" not in json.loads(seen[0].content)["response_format"]["json_schema"]["schema"]["properties"]
     request = seen[0]
-    assert request.url == "https://api.grok.test/v1/responses"
+    assert request.url == "https://api.groq.test/openai/v1/chat/completions"
     assert request.headers["authorization"] == "Bearer test-key"
     body = json.loads(request.content)
-    assert body["model"] == "grok-4.7"
-    assert body["store"] is False
-    assert body["text"]["format"]["type"] == "json_schema"
-    assert body["text"]["format"]["strict"] is True
-    assert "Do not diagnose" in body["instructions"]
-    assert "patient-001" not in body["input"]  # no patient identifier leaves the server
-    assert '"description": "Nausea with headache"' in body["input"]
+    assert body["model"] == "openai/gpt-oss-120b"
+    assert body["response_format"]["type"] == "json_schema"
+    assert body["response_format"]["json_schema"]["strict"] is True
+    schema = body["response_format"]["json_schema"]["schema"]
+    assert schema["additionalProperties"] is False
+    assert set(schema["required"]) == set(schema["properties"])  # Groq strict mode needs every field required
+    system, user = body["messages"]
+    assert system["role"] == "system" and "Do not diagnose" in system["content"]
+    assert "copy the numbers from \"stats\"" in system["content"]
+    assert "patient-001" not in user["content"]  # no patient identifier leaves the server
+    assert '"description": "Nausea with headache"' in user["content"]
+    stats = json.loads(user["content"].split("\n", 1)[1])["stats"]
+    headache = next(t for t in stats["top_symptoms"] if t["symptom"] == "Headache")
+    assert (headache["lowest_severity"], headache["highest_severity"]) == (3, 8)  # ranges are given, not guessed
+    assert stats["body_areas"][0]["lowest_severity"] == 3
 
 
 def test_identical_facts_are_answered_from_cache() -> None:
@@ -223,9 +229,9 @@ def test_identical_facts_are_answered_from_cache() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         nonlocal calls
         calls += 1
-        return httpx.Response(200, json=grok_reply(GOOD))
+        return httpx.Response(200, json=groq_reply(GOOD))
 
-    summarizer = grok(handler)
+    summarizer = groq(handler)
     summarizer.summarize(facts_for(SAMPLE))
     summarizer.summarize(facts_for(SAMPLE))
     summarizer.summarize(facts_for(SAMPLE[:3]))
@@ -234,9 +240,9 @@ def test_identical_facts_are_answered_from_cache() -> None:
 
 
 def test_cache_is_bounded() -> None:
-    summarizer = GrokSummarizer(
-        api_key="k", model="m", base_url="https://api.grok.test/v1", timeout_seconds=5, cache_size=1,
-        transport=httpx.MockTransport(lambda r: httpx.Response(200, json=grok_reply(GOOD))),
+    summarizer = GroqSummarizer(
+        api_key="k", model="m", base_url="https://api.groq.test/openai/v1", timeout_seconds=5, cache_size=1,
+        transport=httpx.MockTransport(lambda r: httpx.Response(200, json=groq_reply(GOOD))),
     )
     summarizer.summarize(facts_for(SAMPLE))
     summarizer.summarize(facts_for(SAMPLE[:2]))
@@ -247,7 +253,7 @@ def test_cache_is_bounded() -> None:
 def test_overlong_lists_are_trimmed_not_rejected() -> None:
     noisy = {**GOOD, "patterns": [f"Pattern {i}" for i in range(9)], "questions_for_doctor": ["", "Q1?", "Q2?", "Q3?", "Q4?"]}
 
-    summary = grok(lambda r: httpx.Response(200, json=grok_reply(noisy))).summarize(facts_for(SAMPLE))
+    summary = groq(lambda r: httpx.Response(200, json=groq_reply(noisy))).summarize(facts_for(SAMPLE))
 
     assert len(summary.patterns) == 4
     assert summary.questions_for_doctor == ["Q1?", "Q2?", "Q3?"]
@@ -269,17 +275,21 @@ def raises_connect(request: httpx.Request) -> httpx.Response:
         (lambda r: httpx.Response(401, json={"error": "bad key"}), "rejected the API key"),
         (lambda r: httpx.Response(429), "rate limited"),
         (lambda r: httpx.Response(503), "returned an error (503)"),
+        (lambda r: httpx.Response(400, json={"error": {"message": "Generated JSON does not match the expected schema."}}), "expected format"),
+        (lambda r: httpx.Response(400, json={"error": {"message": "bad request"}}), "returned an error (400)"),
         (lambda r: httpx.Response(200, text="<html>"), "unreadable reply"),
-        (lambda r: httpx.Response(200, json=grok_reply(GOOD, status="incomplete")), "incomplete"),
-        (lambda r: httpx.Response(200, json={"status": "completed", "output": []}), "empty reply"),
-        (lambda r: httpx.Response(200, json=grok_reply("not json")), "expected format"),
-        (lambda r: httpx.Response(200, json=grok_reply("[1, 2]")), "expected format"),
-        (lambda r: httpx.Response(200, json=grok_reply({"overview": "only this"})), "expected format"),
+        (lambda r: httpx.Response(200, json=groq_reply(GOOD, finish_reason="length")), "incomplete"),
+        (lambda r: httpx.Response(200, json=groq_reply(None)), "empty reply"),
+        (lambda r: httpx.Response(200, json={"choices": []}), "empty reply"),
+        (lambda r: httpx.Response(200, json=["not", "an", "object"]), "empty reply"),
+        (lambda r: httpx.Response(200, json=groq_reply("not json")), "expected format"),
+        (lambda r: httpx.Response(200, json=groq_reply("[1, 2]")), "expected format"),
+        (lambda r: httpx.Response(200, json=groq_reply({"overview": "only this"})), "expected format"),
     ],
 )
 def test_every_failure_becomes_a_readable_reason(handler: Callable[[httpx.Request], httpx.Response], reason: str) -> None:
     with pytest.raises(SummaryUnavailableError, match=re.escape(reason)):
-        grok(handler).summarize(facts_for(SAMPLE))
+        groq(handler).summarize(facts_for(SAMPLE))
 
 
 # --- the endpoint -------------------------------------------------------------
@@ -303,7 +313,7 @@ def test_endpoint_uses_the_ai_and_keeps_rule_alerts(app: FastAPI, client: TestCl
 
     body = client.post("/api/patients/patient-001/summary", params={"tz": "Asia/Kolkata"}).json()
 
-    assert (body["source"], body["model"], body["notice"]) == ("ai", "grok-test", None)
+    assert (body["source"], body["model"], body["notice"]) == ("ai", "test-model", None)
     assert body["summary"]["overview"] == GOOD["overview"]
     assert body["timezone"] == "Asia/Kolkata"
     assert [a["level"] for a in body["alerts"]] == ["urgent"]  # safety never depends on the AI
@@ -336,36 +346,60 @@ def test_invalid_timezone_is_rejected(client: TestClient) -> None:
 
 
 def test_key_is_hidden_from_settings_repr() -> None:
-    assert "secret-value" not in repr(Settings(xai_api_key="secret-value"))
+    assert "secret-value" not in repr(Settings(groq_api_key="secret-value"))
 
 
-def test_settings_read_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("XAI_API_KEY", "  env-key  ")
-    monkeypatch.setenv("HURTBEAT_SUMMARY_MODEL", "grok-4.3")
-    monkeypatch.setenv("HURTBEAT_SUMMARY_TIMEOUT_SECONDS", "not-a-number")
+def test_settings_read_from_environment() -> None:
+    settings = load_settings(
+        env_file=None,
+        environ={
+            "GROQ_API_KEY": "  env-key  ",
+            "HURTBEAT_SUMMARY_MODEL": "openai/gpt-oss-20b",
+            "HURTBEAT_SUMMARY_TIMEOUT_SECONDS": "not-a-number",
+        },
+    )
 
-    settings = load_settings()
-
-    assert settings.xai_api_key == "env-key"
-    assert settings.summary_model == "grok-4.3"
+    assert settings.groq_api_key == "env-key"
+    assert settings.summary_model == "openai/gpt-oss-20b"
     assert settings.summary_timeout_seconds == 25.0
 
 
-def test_blank_or_negative_settings_fall_back_to_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("XAI_API_KEY", "   ")
-    monkeypatch.setenv("HURTBEAT_SUMMARY_TIMEOUT_SECONDS", "-3")
+def test_blank_or_negative_settings_fall_back_to_defaults() -> None:
+    settings = load_settings(env_file=None, environ={"GROQ_API_KEY": "   ", "HURTBEAT_SUMMARY_TIMEOUT_SECONDS": "-3"})
 
-    settings = load_settings()
-
-    assert settings.xai_api_key is None
+    assert settings.groq_api_key is None
     assert settings.summary_timeout_seconds == 25.0
+    assert settings.summary_model == "openai/gpt-oss-120b"
 
 
-def test_app_builds_a_grok_summarizer_only_with_a_key(tmp_path: Path) -> None:
-    with_key = create_app(Settings(database_url=f"sqlite:///{tmp_path / 'a.db'}", xai_api_key="k"))
+def test_dotenv_file_fills_in_but_never_overrides_the_environment(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "# local secrets\n"
+        "GROQ_API_KEY='from-file'\n"
+        "export HURTBEAT_SUMMARY_MODEL=openai/gpt-oss-20b\n"
+        "not a setting\n"
+        "=no-key\n",
+        encoding="utf-8",
+    )
+
+    from_file = load_settings(env_file=env_file, environ={})
+    overridden = load_settings(env_file=env_file, environ={"GROQ_API_KEY": ""})
+
+    assert from_file.groq_api_key == "from-file"
+    assert from_file.summary_model == "openai/gpt-oss-20b"
+    assert overridden.groq_api_key is None  # an explicitly blank variable wins (used by the e2e tests)
+
+
+def test_missing_dotenv_file_is_fine(tmp_path: Path) -> None:
+    assert read_env_file(tmp_path / "nope.env") == {}
+
+
+def test_app_builds_a_groq_summarizer_only_with_a_key(tmp_path: Path) -> None:
+    with_key = create_app(Settings(database_url=f"sqlite:///{tmp_path / 'a.db'}", groq_api_key="k"))
     without = create_app(Settings(database_url=f"sqlite:///{tmp_path / 'b.db'}"))
     try:
-        assert isinstance(with_key.state.summarizer, GrokSummarizer)
+        assert isinstance(with_key.state.summarizer, GroqSummarizer)
         assert without.state.summarizer is None
         with TestClient(with_key):  # lifespan closes the HTTP client on shutdown
             pass

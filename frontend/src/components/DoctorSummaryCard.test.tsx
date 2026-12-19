@@ -24,7 +24,7 @@ describe('DoctorSummaryCard', () => {
     await user.click(screen.getByRole('button', { name: 'Write summary' }))
 
     expect(load).toHaveBeenCalledWith('p1')
-    expect(await screen.findByText('AI summary · grok-4.7')).toBeInTheDocument()
+    expect(await screen.findByText('AI summary · openai/gpt-oss-120b')).toBeInTheDocument()
     expect(screen.getByText(/easing over the last two weeks/)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Notable episodes' })).toBeInTheDocument()
     expect(screen.getByText(/Written by AI/)).toBeInTheDocument()
@@ -69,7 +69,7 @@ describe('DoctorSummaryCard', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t write the summary')
 
     await user.click(screen.getByRole('button', { name: 'Try again' }))
-    expect(await screen.findByText('AI summary · grok-4.7')).toBeInTheDocument()
+    expect(await screen.findByText('AI summary · openai/gpt-oss-120b')).toBeInTheDocument()
   })
 
   it('treats unexpected errors as non-retryable', async () => {

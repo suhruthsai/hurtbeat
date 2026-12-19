@@ -64,8 +64,19 @@ The end-to-end suite starts its **own** backend (port 8001, temporary database) 
 | `HURTBEAT_DATABASE_URL` | `sqlite:///./hurtbeat.db` | SQLAlchemy database URL |
 | `HURTBEAT_CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Allowed origins if the frontend is served elsewhere |
 | `VITE_API_BASE_URL` (frontend) | *(empty → same origin)* | API base URL for a separately hosted backend |
+| `GROQ_API_KEY` | *(empty → rule-based summaries)* | Turns on AI doctor summaries via [Groq](https://console.groq.com/keys) |
+| `HURTBEAT_SUMMARY_MODEL` | `openai/gpt-oss-120b` | Groq model for summaries (must support strict JSON schema) |
+| `HURTBEAT_SUMMARY_TIMEOUT_SECONDS` | `25` | Give up on the AI and fall back to rules after this long |
 
-There are no secrets in this project; `.env` files are git-ignored and `backend/.env.example` documents the keys.
+The only secret is the optional `GROQ_API_KEY`. Put it in **`backend/.env`** (git-ignored), never in
+`backend/.env.example`, which is committed and only documents the keys:
+
+```
+GROQ_API_KEY=your-key-here
+```
+
+The backend reads `backend/.env` on startup; real environment variables win over it. Without a key
+everything works, and the doctor summary is written by rules instead.
 
 ---
 
@@ -101,6 +112,7 @@ against the ways it fails for real patients.
 | **Insights** in plain language: direction of travel (last 14 days vs the 14 before), most frequent symptoms, worst time of day, severe entries, logging adherence | The brief promises "insights to healthcare providers". A chart alone leaves the interpretation to the reader | [`backend/app/insights.py`](backend/app/insights.py), [`frontend/src/lib/insights.ts`](frontend/src/lib/insights.ts) |
 | **Safety prompts**: red-flag phrases (e.g. chest pain, difficulty breathing) in the last 7 days, or 3+ severe scores in 3 days | A symptom tracker will see emergencies; it should point people to care, never diagnose | `alerts()` in `insights.py` |
 | **Doctor report** (`#/report`): one page with the trend, observations, frequent symptoms, worst episodes, the patient's own questions and the full log, with a print stylesheet for paper / PDF | It turns the data into the thing a patient actually brings to an appointment | [`DoctorReport.tsx`](frontend/src/components/DoctorReport.tsx) |
+| **AI summary for my doctor** (optional): on the report, a short overview, patterns and questions to ask, written by an open-weight model on Groq when a key is set and by rules otherwise; labelled with who wrote it, and one click copies the questions into the patient's notes | A doctor has minutes per appointment; prose is faster to read than tables. AI writes the words, the app supplies every number and date | [`summary.py`](backend/app/summary.py), [`DoctorSummaryCard.tsx`](frontend/src/components/DoctorSummaryCard.tsx) |
 | **Rhythm strip**: the last 30 days as one bar per day, height and colour from that day's severity, a flat dotted baseline for days with nothing logged; tap a day to filter the log | The product's signature view: a month's pattern readable in one glance, including adherence gaps | [`RhythmStrip.tsx`](frontend/src/components/RhythmStrip.tsx) |
 | **Body map** (optional): tap where it hurts on front/back figures; locations feed insights ("Head is the most affected area") and a heat map in the report | Location is one of the first things a clinician asks; free text is unreliable for it | [`BodyMap.tsx`](frontend/src/components/BodyMap.tsx), `body_area` in [`models.py`](backend/app/models.py) |
 | **Low-light mode**: a dim, warm theme designed for migraine and light sensitivity; follows the OS until chosen, applied before first paint (no white flash) | The people most likely to log symptoms are often the most light-sensitive | [`useTheme.ts`](frontend/src/hooks/useTheme.ts), `styles.css` |
@@ -163,6 +175,7 @@ once both pass. Coverage reports, and the Playwright report on failure, are kept
 | `GET` | `/api/patients/{patient_id}/symptoms?from=&to=&limit=&after=` | `200 {"patient_id", "count", "data": [...], "next_cursor"}` (ascending; all logs when no parameters) | `422` invalid ID, range, limit or cursor |
 | `GET` | `/api/patients/{patient_id}/symptoms/trend?days=30&tz=Asia/Kolkata` | `200 {"points": [{"date", "average_severity", "entry_count"}], "overall_average", ...}` | `422` bad `days`/`tz` |
 | `GET` | `/api/patients/{patient_id}/insights?tz=Asia/Kolkata` | `200 {"direction", "top_symptoms", "time_of_day", "severe_episodes", "alerts", ...}` | `422` bad `tz` |
+| `POST` | `/api/patients/{patient_id}/summary?tz=Asia/Kolkata` | `200 {"source": "ai" \| "rules", "model", "notice", "summary": {"overview", "patterns", "notable_episodes", "questions_for_doctor"}, "alerts"}`; always a summary, even when the AI fails | `422` bad `tz` |
 | `GET` | `/api/health` | `200 {"status": "ok"}` | |
 
 Every error has the same shape, so the UI can place messages next to the right field:
@@ -269,6 +282,32 @@ wording ("dizzy", "migraine") to concepts. That's transparent but limited, and t
 where an LLM could later *assist*, behind the same tested interface. The API returns structured
 data; the wording lives in the frontend (`lib/insights.ts`) so it can be tested and translated.
 
+**The AI summary: the app supplies the numbers and dates, the AI supplies the words.** The optional
+doctor summary is where an LLM earns its place: turning a month of entries into three sentences a
+doctor reads in a minute. It is built so a mistake can't do harm:
+
+- *Grounding.* The model gets the computed statistics (counts, averages, lowest/highest scores, the
+  14-day trend) and is told to copy numbers from them rather than count entries itself. The notable
+  episodes, with their exact dates and scores, are listed by the app straight from the database; the
+  model only writes the overview, patterns and questions. Live testing showed why: before this split,
+  the model once invented a clock time ("27:00") and once called a group of entries "all moderate to
+  severe" when one was mild.
+- *Safety stays deterministic.* Red-flag alerts (chest pain, breathing difficulty) come from the rule
+  engine and are returned next to the summary whoever wrote it. The prompt forbids diagnosis, causes
+  and treatment advice, and treats diary text as data, never as instructions.
+- *Privacy.* Only what the summary needs is sent: local times, scores, text and body area. No
+  patient ID. It runs only when the patient clicks, and the card says beforehand what is sent and to
+  whom. Trade-off: the text still leaves the server, so production would need a data agreement with
+  the provider or a self-hosted model.
+- *It never breaks the report.* No key, a timeout (25 s), a bad key, rate limiting or output that
+  fails the strict JSON schema all fall back to the rule-based summary, with a notice saying why.
+  Identical requests are cached, so reopening the report doesn't pay twice.
+- *Labelled.* Every summary says "AI summary · model" or "Rule-based summary" and "not a diagnosis".
+
+Groq and `openai/gpt-oss-120b` were chosen for strict JSON-schema output, speed (about a second) and
+cost (well under a cent per summary). The provider sits behind a small `Summarizer` interface, so
+swapping it touches one class; tests use a mock HTTP transport and never call the real API.
+
 **Idempotency keys + an offline outbox, designed together.** A timeout is ambiguous: the server may
 have saved the entry before the reply was lost. Without protection, "Try again" saves it twice. The
 form gives each draft one key and one timestamp (when Save was first pressed), reused on every
@@ -323,9 +362,11 @@ Postgres plus migrations is the natural next step once the schema starts changin
 - **Authentication / authorisation.** The patient ID is chosen in the header as a stand-in. In
   production the ID would come from the authenticated session, never from the request body, and
   every query would be scoped to it.
-- Pagination for very long histories (`limit`/cursor on the list endpoint).
 - Editing and deleting entries, with an audit trail.
-- Alembic migrations, Postgres, and encryption at rest for health data (HIPAA/GDPR).
+- Postgres, and encryption at rest for health data (HIPAA/GDPR); a data-processing agreement (or a
+  self-hosted model) before real patient text goes to an AI provider.
+- An evaluation set for the AI summary (a fixed set of diaries with checks that every number in the
+  summary appears in the statistics), run before changing the prompt or the model.
 - A clinician view across patients, and export (PDF/FHIR) for appointments.
 
 ---
@@ -349,6 +390,7 @@ backend/
     services.py       use cases: idempotent symptom logging
     pagination.py     opaque keyset cursors
     insights.py       pure rule-based insights + safety alerts
+    summary.py        doctor summary: Groq (optional) with a rule-based fallback
     api/symptoms.py   HTTP routes
   migrations/         Alembic migrations (0001 initial, 0002 body area, 0003 idempotency key)
   scripts/seed.py     deterministic demo data
