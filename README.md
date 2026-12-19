@@ -427,7 +427,6 @@ Problems this verification found, which were then fixed (each with a test that f
 
 | Found by | Problem | Change |
 |---|---|---|
-| Recording the demo | On laptop screens around 900 px tall, the pinned form hid its own Save button | Form panel scrolls within the window |
 | Using the app | Body map parts were 6–12 px wide with dead gaps, so most taps missed | A tap anywhere picks the nearest part; bigger figure; hover highlight |
 | Reviewing the safety rules | "Chest: sharp pain" (from the tap-to-start feature) didn't trigger the chest-pain prompt | Rules read the tapped area as well as the text |
 | Live-testing the AI summary | The model invented a clock time ("27:00") and called a group of entries "all moderate to severe" when one was mild | Dates and scores now come from the database; the model gets each group's lowest/highest score and only writes prose |
