@@ -54,6 +54,24 @@ test.describe('insights and doctor report', () => {
   })
 })
 
+test('the doctor summary falls back to rules when no AI key is set', async ({ page }) => {
+  await openPatient(page, uniquePatientId())
+  await logSymptom(page, 'Throbbing headache behind the eyes', 8)
+  await page.getByRole('button', { name: 'Doctor report' }).click()
+
+  await page.getByRole('button', { name: 'Write summary' }).click()
+
+  const card = page.getByRole('region', { name: 'Summary for my doctor' })
+  await expect(card.getByText('Rule-based summary')).toBeVisible()
+  await expect(card.getByText(/AI summaries aren’t set up|AI summaries aren't set up/)).toBeVisible()
+  await expect(card.getByText(/^1 entry on 1 of the last 30 days/)).toBeVisible()
+
+  await card.getByRole('button', { name: 'Add these questions to my notes' }).click()
+  await expect(page.getByRole('textbox', { name: 'Questions or notes for my doctor' })).toHaveValue(
+    /What should I do when my severity reaches 7 or more\?/,
+  )
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true })
 

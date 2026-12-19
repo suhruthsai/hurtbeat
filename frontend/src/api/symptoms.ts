@@ -1,4 +1,12 @@
-import type { Insights, NewSymptom, SeverityTrend, SymptomCreatedResponse, SymptomListResponse, SymptomLog } from '../types'
+import type {
+  Insights,
+  NewSymptom,
+  SeverityTrend,
+  SummaryResponse,
+  SymptomCreatedResponse,
+  SymptomListResponse,
+  SymptomLog,
+} from '../types'
 import { request } from './client'
 
 /*
@@ -15,6 +23,22 @@ export const normalizeInsights = (insights: Insights): Insights => ({
   severe_episodes: (insights.severe_episodes ?? []).map(normalizeLog),
   alerts: insights.alerts ?? [],
   time_of_day: insights.time_of_day ?? null,
+})
+
+/** The AI summary can take up to ~25 s server-side; allow for that plus the network. */
+export const SUMMARY_TIMEOUT_MS = 45_000
+
+export const normalizeSummary = (res: SummaryResponse): SummaryResponse => ({
+  ...res,
+  notice: res.notice ?? null,
+  model: res.model ?? null,
+  alerts: res.alerts ?? [],
+  summary: {
+    overview: res.summary?.overview ?? '',
+    patterns: res.summary?.patterns ?? [],
+    notable_episodes: res.summary?.notable_episodes ?? [],
+    questions_for_doctor: res.summary?.questions_for_doctor ?? [],
+  },
 })
 
 const patientPath = (patientId: string) => `/api/patients/${encodeURIComponent(patientId)}`
@@ -48,5 +72,15 @@ export const symptomsApi = {
   async insights(patientId: string, { timeZone }: { timeZone?: string } = {}, signal?: AbortSignal): Promise<Insights> {
     const query = timeZone ? `?${new URLSearchParams({ tz: timeZone })}` : ''
     return normalizeInsights(await request<Insights>(`${patientPath(patientId)}/insights${query}`, { signal }))
+  },
+
+  /** POST: it may call a paid AI service, so it only runs when the patient asks. */
+  async summary(patientId: string, { timeZone }: { timeZone?: string } = {}): Promise<SummaryResponse> {
+    const query = timeZone ? `?${new URLSearchParams({ tz: timeZone })}` : ''
+    const res = await request<SummaryResponse>(`${patientPath(patientId)}/summary${query}`, {
+      method: 'POST',
+      timeoutMs: SUMMARY_TIMEOUT_MS,
+    })
+    return normalizeSummary(res)
   },
 }

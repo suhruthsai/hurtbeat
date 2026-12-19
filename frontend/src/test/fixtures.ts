@@ -1,4 +1,4 @@
-import type { Insights, SeverityTrend, SymptomLog } from '../types'
+import type { Insights, SeverityTrend, SummaryResponse, SymptomLog } from '../types'
 
 export function makeLog(overrides: Partial<SymptomLog> = {}): SymptomLog {
   return {
@@ -49,4 +49,26 @@ export function makeInsights(overrides: Partial<Insights> = {}): Insights {
 
 export function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+export function makeSummary(overrides: Partial<SummaryResponse> = {}): SummaryResponse {
+  return {
+    patient_id: 'patient-001',
+    timezone: 'UTC',
+    days: 30,
+    start_date: '2026-11-17',
+    end_date: '2026-12-16',
+    total_entries: 6,
+    source: 'ai',
+    model: 'grok-4.7',
+    notice: null,
+    summary: {
+      overview: 'Headaches on most days, mostly moderate, easing over the last two weeks.',
+      patterns: ['Headache is the most frequent symptom.'],
+      notable_episodes: ['10 Dec, 21:00: throbbing headache (9/10)'],
+      questions_for_doctor: ['Should I keep taking the new medication?', 'Is the evening pattern important?'],
+    },
+    alerts: [],
+    ...overrides,
+  }
 }

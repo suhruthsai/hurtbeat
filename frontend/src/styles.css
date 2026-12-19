@@ -1605,6 +1605,69 @@ th.log-table__severity {
   padding: 8px 10px;
 }
 
+.doctor-summary__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.doctor-summary__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.doctor-summary__body h3 {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.doctor-summary__body ul {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+}
+
+.doctor-summary__overview {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.doctor-summary__notice {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+.doctor-summary__source {
+  margin: 0;
+}
+
+.source-chip {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  color: var(--ink-2);
+}
+
+.source-chip--ai {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
+}
+
 .report__footer {
   font-size: 12px;
   color: var(--ink-3);

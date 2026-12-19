@@ -98,6 +98,29 @@ export interface Insights {
   alerts: { level: 'urgent' | 'warning'; code: string; message: string }[]
 }
 
+export interface DoctorSummary {
+  overview: string
+  patterns: string[]
+  notable_episodes: string[]
+  questions_for_doctor: string[]
+}
+
+export interface SummaryResponse {
+  patient_id: string
+  timezone: string
+  days: number
+  start_date: string
+  end_date: string
+  total_entries: number
+  /** Who wrote it: the AI model, or the rule engine (no key, or the AI failed). */
+  source: 'ai' | 'rules'
+  model: string | null
+  /** Why rules were used instead of AI, when they were. */
+  notice: string | null
+  summary: DoctorSummary
+  alerts: Insights['alerts']
+}
+
 export interface ApiErrorEnvelope {
   error: {
     code: string

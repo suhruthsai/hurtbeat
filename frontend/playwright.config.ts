@@ -38,7 +38,9 @@ export default defineConfig({
       command: `${python} -m uvicorn app.main:app --port ${API_PORT}`,
       cwd: '../backend',
       url: `http://127.0.0.1:${API_PORT}/api/health`,
-      env: { HURTBEAT_DATABASE_URL: `sqlite:///${databasePath}` },
+      // XAI_API_KEY is blanked so tests never call the real Grok API, even
+      // on a machine where the developer has set their key.
+      env: { HURTBEAT_DATABASE_URL: `sqlite:///${databasePath}`, XAI_API_KEY: '' },
       reuseExistingServer: false,
       timeout: 60_000,
     },

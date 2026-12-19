@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { ApiError, MESSAGES } from '../api/client'
 import type { Resource } from '../hooks/usePatientData'
-import { makeInsights, makeLog, makeTrend } from '../test/fixtures'
-import type { Insights, SeverityTrend, SymptomLog } from '../types'
+import { makeInsights, makeLog, makeSummary, makeTrend } from '../test/fixtures'
+import type { Insights, SeverityTrend, SummaryResponse, SymptomLog } from '../types'
 import { DoctorReport } from './DoctorReport'
 
 const ok = <T,>(data: T): Resource<T> => ({ status: 'success', data })
@@ -28,7 +28,12 @@ const insights = makeInsights({
 })
 
 function setup(
-  overrides: Partial<{ logs: Resource<SymptomLog[]>; trend: Resource<SeverityTrend>; insights: Resource<Insights> }> = {},
+  overrides: Partial<{
+    logs: Resource<SymptomLog[]>
+    trend: Resource<SeverityTrend>
+    insights: Resource<Insights>
+    loadSummary: (patientId: string) => Promise<SummaryResponse>
+  }> = {},
 ) {
   const props = {
     patientId: 'patient-001',
@@ -109,5 +114,22 @@ describe('DoctorReport', () => {
 
     expect(screen.getByText('Nothing logged in the last 30 days')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: /full symptom log/i })).not.toBeInTheDocument()
+  })
+
+  it('adds the suggested questions from the summary to the notes for the doctor', async () => {
+    const { user } = setup({ loadSummary: () => Promise.resolve(makeSummary()) })
+    const notes = screen.getByRole('textbox', { name: 'Questions or notes for my doctor' })
+    await user.type(notes, 'My own question?')
+
+    await user.click(screen.getByRole('button', { name: 'Write summary' }))
+    await user.click(await screen.findByRole('button', { name: 'Add these questions to my notes' }))
+
+    expect(notes).toHaveValue(['My own question?', ...makeSummary().summary.questions_for_doctor].join('\n'))
+  })
+
+  it('offers no summary when nothing was logged', () => {
+    setup({ insights: ok(makeInsights({ total_entries: 0 })), logs: ok([]) })
+
+    expect(screen.queryByRole('heading', { name: 'Summary for my doctor' })).not.toBeInTheDocument()
   })
 })
