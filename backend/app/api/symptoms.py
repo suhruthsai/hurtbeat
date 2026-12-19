@@ -8,8 +8,8 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header, Path, Query, Response, status
 
-from app import insights, trends
-from app.dependencies import get_clock, get_repository, get_timezone
+from app import insights, summary, trends
+from app.dependencies import get_clock, get_repository, get_summarizer, get_timezone
 from app.domain import InvalidRangeError
 from app.pagination import Cursor
 from app.repository import SymptomRepository
@@ -24,6 +24,8 @@ from app.schemas import (
     InsightsResponse,
     SeverityTrendResponse,
     SymptomFrequencyOut,
+    SummaryResponse,
+    DoctorSummaryOut,
     SymptomCreate,
     SymptomCreatedResponse,
     SymptomListResponse,
@@ -37,6 +39,7 @@ router = APIRouter(prefix="/api", tags=["symptoms"])
 Repo = Annotated[SymptomRepository, Depends(get_repository)]
 Now = Annotated[datetime, Depends(get_clock)]
 Zone = Annotated[ZoneInfo, Depends(get_timezone)]
+AI = Annotated[summary.Summarizer | None, Depends(get_summarizer)]
 PatientIdPath = Annotated[str, Path(pattern=PATIENT_ID_PATTERN, examples=["patient-001"])]
 
 _ERRORS = {
@@ -208,4 +211,42 @@ def symptom_insights(patient_id: PatientIdPath, repo: Repo, now: Now, zone: Zone
         ),
         severe_episodes=[SymptomRead.model_validate(log) for log in result.severe_episodes],
         alerts=[AlertOut(level=a.level.value, code=a.code, message=a.message) for a in result.alerts],
+    )
+
+
+@router.post(
+    "/patients/{patient_id}/summary",
+    response_model=SummaryResponse,
+    responses=_ERRORS,
+    summary="Doctor-facing summary of the last 30 days (AI when configured, rules otherwise)",
+)
+def doctor_summary(patient_id: PatientIdPath, repo: Repo, now: Now, zone: Zone, ai: AI) -> SummaryResponse:
+    # POST, not GET: it can call a paid external service, so it should only run
+    # when the patient asks, never from a prefetch or a cached link.
+    window = trends.trend_window(now.astimezone(timezone.utc), INSIGHT_DAYS, zone)
+    logs = repo.list_for_patient(patient_id, start=window.start_utc, end=window.end_utc)
+    found = insights.build_insights(logs, now, zone)
+    facts = summary.SummaryFacts(
+        period_days=INSIGHT_DAYS,
+        start_date=window.start_date,
+        end_date=window.end_date,
+        zone=zone,
+        logs=logs,
+        insights=found,
+        average_severity=trends.overall_average(logs),
+        days_logged=len({log.timestamp.astimezone(zone).date() for log in logs}),
+    )
+    result = summary.summarize(facts, ai)
+    return SummaryResponse(
+        patient_id=patient_id,
+        timezone=zone.key,
+        days=INSIGHT_DAYS,
+        start_date=window.start_date,
+        end_date=window.end_date,
+        total_entries=len(logs),
+        source=result.source,
+        model=result.model,
+        notice=result.notice,
+        summary=DoctorSummaryOut(**result.summary.model_dump()),
+        alerts=[AlertOut(level=a.level.value, code=a.code, message=a.message) for a in found.alerts],
     )

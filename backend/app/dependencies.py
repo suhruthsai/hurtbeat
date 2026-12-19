@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.domain import InvalidTimezoneError
 from app.repository import SymptomRepository
+from app.summary import Summarizer
 
 
 def get_session(request: Request) -> Iterator[Session]:
@@ -39,3 +40,9 @@ def get_timezone(
         return ZoneInfo(tz)
     except (ZoneInfoNotFoundError, ValueError) as exc:  # ValueError: malformed keys like "../x"
         raise InvalidTimezoneError(tz) from exc
+
+
+def get_summarizer(request: Request) -> Summarizer | None:
+    """The AI summarizer, or None when no API key is configured."""
+    summarizer: Summarizer | None = request.app.state.summarizer
+    return summarizer

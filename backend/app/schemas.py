@@ -191,6 +191,27 @@ class InsightsResponse(BaseModel):
     alerts: list[AlertOut]
 
 
+class DoctorSummaryOut(BaseModel):
+    overview: str
+    patterns: list[str]
+    notable_episodes: list[str]
+    questions_for_doctor: list[str]
+
+
+class SummaryResponse(BaseModel):
+    patient_id: str
+    timezone: str
+    days: int
+    start_date: date
+    end_date: date
+    total_entries: int
+    source: Literal["ai", "rules"] = Field(description="Who wrote the summary: the AI model, or the rule engine")
+    model: str | None = Field(description="AI model used, when source is 'ai'")
+    notice: str | None = Field(description="Why the rule-based summary was used instead of AI, if it was")
+    summary: DoctorSummaryOut
+    alerts: list[AlertOut] = Field(description="Safety alerts from the rule engine, whatever wrote the summary")
+
+
 class ErrorDetail(BaseModel):
     field: str | None = None
     message: str
