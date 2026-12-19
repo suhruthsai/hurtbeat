@@ -259,3 +259,56 @@ def test_insights_rejects_bad_timezone(client: TestClient, tz: str) -> None:
 
 def test_insights_rejects_bad_patient_id(client: TestClient) -> None:
     assert client.get("/api/patients/bad%20id/insights").status_code == 422
+
+
+# --- tapped body area + pain words ------------------------------------------
+
+
+def _area_log(description: str, area: str | None, days_ago: float = 1) -> SymptomLog:
+    return SymptomLog(
+        patient_id="p",
+        description=description,
+        severity=5,
+        timestamp=FROZEN_NOW - timedelta(days=days_ago),
+        body_area=area,
+    )
+
+
+@pytest.mark.parametrize(
+    ("description", "area"),
+    [
+        ("Chest: sharp pain when breathing", "chest"),  # the starter the app writes on tap
+        ("sharp pain when breathing", "chest"),  # area tapped, text doesn't say where
+        ("Chest: tightness", None),  # area cleared, label kept in the text
+        ("Chest: sharp pain", "left_arm"),  # text and area disagree: either is enough
+    ],
+)
+def test_chest_area_with_pain_words_raises_the_urgent_alert(description: str, area: str | None) -> None:
+    found = alerts([_area_log(description, area)], FROZEN_NOW)
+
+    assert [a.level for a in found] == [AlertLevel.URGENT]
+
+
+def test_area_without_pain_words_or_other_areas_do_not_alert() -> None:
+    logs = [_area_log("Chest: itchy rash", "chest"), _area_log("sharp pain", "left_leg"), _area_log("sharp pain", None)]
+
+    assert alerts(logs, FROZEN_NOW) == []
+
+
+def test_head_area_with_pain_words_counts_as_headache() -> None:
+    logs = [_area_log("Head: throbbing pain", "head"), _area_log("Head: dizzy", "head", days_ago=2)]
+
+    counted = {s.symptom: s.count for s in top_symptoms(logs)}
+
+    assert counted == {"Headache": 1, "Dizziness": 1}
+
+
+def test_insights_endpoint_flags_chest_pain_logged_via_the_body_map(client: TestClient) -> None:
+    client.post(
+        "/api/symptoms",
+        json=make_payload(description="Chest: sharp pain when breathing", body_area="chest", severity=6),
+    )
+
+    body = client.get("/api/patients/patient-001/insights").json()
+
+    assert [a["code"] for a in body["alerts"]] == ["red_flag_symptom"]

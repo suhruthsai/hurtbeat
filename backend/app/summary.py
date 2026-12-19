@@ -27,7 +27,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
-from app.insights import Direction, Insights, symptom_concepts
+from app.insights import Direction, Insights, log_text, symptom_concepts
 from app.models import SymptomLog
 
 MAX_PATTERNS = 4
@@ -270,7 +270,7 @@ def facts_payload(facts: SummaryFacts) -> dict[str, Any]:
                     "symptom": s.symptom,
                     "count": s.count,
                     "average_severity": s.average_severity,
-                    **_score_range(facts.logs, lambda log, name=s.symptom: name in symptom_concepts(log.description)),
+                    **_score_range(facts.logs, lambda log, name=s.symptom: name in symptom_concepts(log_text(log))),
                 }
                 for s in found.top_symptoms
             ],

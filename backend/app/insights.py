@@ -170,6 +170,41 @@ def symptom_concepts(description: str) -> list[str]:
     return [concept for concept, pattern in _VOCABULARY_PATTERNS.items() if pattern.search(description)]
 
 
+# A tapped body area plus a pain word means "<area> pain", even when the
+# patient's text doesn't name the place: "Chest: sharp pain when breathing",
+# or just "sharp pain" with Chest tapped. Without this, the safety check would
+# miss chest pain and headaches would go uncounted.
+AREA_PAIN_PHRASE: dict[str, str] = {
+    "head": "head pain",
+    "chest": "chest pain",
+    "neck": "neck pain",
+    "upper_back": "back pain",
+    "lower_back": "back pain",
+    "abdomen": "abdominal pain",
+}
+_PAIN_WORDS = _compile(
+    ("pain", "ache", "aching", "hurt", "sore", "throb", "pound", "sharp", "stabbing", "burning", "pressure", "tight")
+)
+
+
+# The app writes "Head: " into the description when a body part is tapped.
+_LEADING_AREA = re.compile(r"^\s*(head|neck|chest|abdomen|upper back|lower back)\s*:", re.IGNORECASE)
+
+
+def log_text(log: SymptomLog) -> str:
+    """The text the rules read: the description, plus "<area> pain" when the
+    area (tapped, or written as a leading "Chest:") and a pain word together
+    say so."""
+    areas = [log.body_area]
+    if label := _LEADING_AREA.match(log.description):
+        areas.append(label.group(1).lower().replace(" ", "_"))
+    # Both are checked: for safety, either one saying "chest" is enough.
+    phrases = list(dict.fromkeys(p for area in areas if (p := AREA_PAIN_PHRASE.get(area or ""))))
+    if phrases and _PAIN_WORDS.search(log.description):
+        return f"{log.description} [{', '.join(phrases)}]"
+    return log.description
+
+
 def direction_of_travel(logs: Sequence[SymptomLog], now: datetime) -> DirectionInsight:
     """Compare the mean severity of the last 14 days with the 14 days before."""
     recent_start = now - timedelta(days=COMPARISON_DAYS)
@@ -196,7 +231,7 @@ def top_symptoms(logs: Sequence[SymptomLog], limit: int = MAX_TOP_SYMPTOMS) -> l
     """Most frequently mentioned symptom concepts (an entry can mention several)."""
     scores: dict[str, list[int]] = {}
     for log in logs:
-        for concept in symptom_concepts(log.description):
+        for concept in symptom_concepts(log_text(log)):
             scores.setdefault(concept, []).append(log.severity)
     ranked = sorted(scores.items(), key=lambda item: (-len(item[1]), -sum(item[1]) / len(item[1]), item[0]))
     return [
@@ -262,7 +297,7 @@ def alerts(logs: Sequence[SymptomLog], now: datetime) -> list[Alert]:
     found: list[Alert] = []
 
     red_flag_since = now - timedelta(days=RED_FLAG_DAYS)
-    if any(log.timestamp >= red_flag_since and _RED_FLAG_PATTERN.search(log.description) for log in logs):
+    if any(log.timestamp >= red_flag_since and _RED_FLAG_PATTERN.search(log_text(log)) for log in logs):
         found.append(
             Alert(
                 AlertLevel.URGENT,
