@@ -1,11 +1,14 @@
 # Demo video outline (about 6–8 minutes)
 
-Before recording: `python -m scripts.seed --reset`, start the backend and frontend, and open
-http://localhost:5173 and http://127.0.0.1:8000/docs in two tabs.
+Before recording: `python -m scripts.seed --reset`, put your Groq key in `backend/.env` (optional),
+start (or restart) the backend and frontend, and open http://localhost:5173 and
+http://127.0.0.1:8000/docs in two tabs.
 
 ## 1. What it is (30 s)
 - Hurtbeat: patients log symptoms with a 1–10 severity; clinicians get a clean timeline and a 30-day trend.
-- Stack: FastAPI + SQLAlchemy + SQLite, React + TypeScript + Recharts. About 150 automated tests, including a Playwright end-to-end suite, run in CI.
+- Stack: FastAPI + SQLAlchemy + SQLite, React + TypeScript + Recharts, optional Groq for the doctor
+  summary. 236 backend, 175 frontend and 40 end-to-end tests run in CI on every push.
+- Say that AI tools were used and point to the README's "AI usage" section.
 
 ## 2. Product walkthrough (1.5 min)
 1. The chart shows the seeded migraine pattern: worsening, then improving after treatment started.
@@ -21,12 +24,16 @@ http://localhost:5173 and http://127.0.0.1:8000/docs in two tabs.
 5. Back-date an entry with "Earlier" → it lands in its chronological position, not at the end.
 6. Rhythm strip: point out the red early days, the amber middle and the green recovery, and the gaps
    where nothing was logged. Click the 10/10 day → the log filters to that episode.
-7. Log a symptom with the body map (tap "Head" on the figure); note R/L are the patient's own sides.
-   Tap a "Recent" chip → description and location refill in one tap. Mention dictation.
-8. Insights panel: "Severity is down 32%" (the seeded treatment effect), most frequent symptom,
-   severe entries. Log "Chest pain when climbing stairs" → an urgent safety prompt appears.
-9. Click **Doctor report** → walk the page top to bottom (rhythm strip, body heat map, severe
-   episodes), type a question for the doctor, then Print → show the clean A4 preview.
+7. Log a symptom with the body map: tap "Head" on the figure → the description starts as "Head: "
+   with the cursor ready; note R/L are the patient's own sides and that a tap near a thin part still
+   picks it. Tap a "Recent" chip → description and location refill in one tap. Mention dictation.
+8. Insights panel: "Severity is down …%" (the seeded treatment effect), most frequent symptom,
+   severe entries. Tap Chest and type "sharp pain when breathing" → an urgent safety prompt appears
+   (the rules read the tapped area, not just the words).
+9. Click **Doctor report** → **Write summary**: point out the "AI summary · openai/gpt-oss-120b"
+   label, that numbers and dates come from the app while the AI only writes prose, and "Add these
+   questions to my notes". Walk the rest of the page (rhythm strip, body heat map, severe episodes),
+   then Print → show the clean A4 preview.
 10. Toggle **Low-light** → explain why: migraine and photophobia patients; no white flash on load.
 11. Narrow the window to phone width → the log restacks, nothing scrolls sideways.
 
@@ -57,7 +64,10 @@ http://localhost:5173 and http://127.0.0.1:8000/docs in two tabs.
   offsets, the parametrised invalid-input table, and the frontend network-failure + retry test.
 
 ## 6. Trade-offs and next steps (45 s)
-- Rule-based insights instead of an LLM: reproducible, testable, can't invent facts. An LLM could
-  later help with symptom grouping behind the same tested interface.
-- SQLite/create_all vs Postgres/Alembic; Python vs SQL aggregation; patient ID as an auth stand-in.
-- Next: authentication with patient-scoped queries, pagination, edit/delete with audit, clinician view, FHIR export.
+- Insights and safety alerts stay rule-based: reproducible, testable, can't invent facts. The LLM
+  only writes the optional doctor summary, from numbers the app computed, and falls back to rules on
+  any failure. Live testing showed it inventing a time, which is why dates come from the database.
+- Privacy trade-off: diary text (no patient ID) goes to Groq when the summary is requested.
+- SQLite vs Postgres; Python vs SQL aggregation; patient ID as an auth stand-in.
+- Next: authentication with patient-scoped queries, edit/delete with audit, clinician view, FHIR
+  export, an evaluation set for the AI summary.

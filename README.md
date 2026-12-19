@@ -6,10 +6,13 @@
 
 A web application where patients log symptoms with a 1–10 severity score and where they feel them,
 review them in a chronological table, see their last 30 days as a "rhythm strip" and trend chart with
-plain-language insights, and print a one-page report to take to their doctor.
+plain-language insights, and print a one-page report to take to their doctor, with an optional
+AI-written summary for the doctor.
 
-**Stack:** FastAPI · SQLAlchemy 2 · SQLite · Pydantic v2 (backend) — React 19 · TypeScript · Vite · Recharts (frontend)
-**Tests:** 190 backend (pytest, ~98% coverage) · 144 frontend unit (Vitest, ~96% lines, run in two locales) · 35 end-to-end (Playwright, incl. offline mode and axe-core WCAG 2.1 AA scans in both themes), all run in GitHub Actions CI
+**Stack:** FastAPI · SQLAlchemy 2 · SQLite · Alembic · Pydantic v2 (backend) — React 19 · TypeScript · Vite · Recharts (frontend) — optional Groq (`openai/gpt-oss-120b`) for the doctor summary
+**Tests:** 236 backend (pytest, ~99% coverage) · 175 frontend unit (Vitest, ~97% lines, run in two locales) · 40 end-to-end (Playwright: offline mode, lost responses, real mouse and touch taps, axe-core WCAG 2.1 AA scans in both themes), all run in GitHub Actions CI
+
+AI tools were used to build this project; see [AI usage](#ai-usage) for what they did and what was verified.
 
 ---
 
@@ -30,6 +33,16 @@ uvicorn app.main:app --reload --port 8000
 
 Interactive API docs: http://127.0.0.1:8000/docs
 
+**Optional: AI doctor summaries.** Create `backend/.env` (git-ignored; never put a real key in
+`.env.example`, which is committed) with a key from https://console.groq.com/keys:
+
+```
+GROQ_API_KEY=your-key-here
+```
+
+Restart the backend so it reads the key. Without one, everything still works and the summary on the
+doctor report is written by rules instead (the card says so).
+
 ### 2. Frontend (http://localhost:5173)
 
 ```bash
@@ -38,7 +51,8 @@ npm install
 npm run dev
 ```
 
-Vite proxies `/api/*` to the backend, so open http://localhost:5173 and you are ready.
+Vite proxies `/api/*` to the backend, so open http://localhost:5173 and you are ready. Both servers
+must be running. The doctor report (with the AI summary) is behind the **Doctor report** button.
 
 ### 3. Tests and checks
 
@@ -110,11 +124,11 @@ against the ways it fails for real patients.
 | Feature | Why it matters | Where |
 |---|---|---|
 | **Insights** in plain language: direction of travel (last 14 days vs the 14 before), most frequent symptoms, worst time of day, severe entries, logging adherence | The brief promises "insights to healthcare providers". A chart alone leaves the interpretation to the reader | [`backend/app/insights.py`](backend/app/insights.py), [`frontend/src/lib/insights.ts`](frontend/src/lib/insights.ts) |
-| **Safety prompts**: red-flag phrases (e.g. chest pain, difficulty breathing) in the last 7 days, or 3+ severe scores in 3 days | A symptom tracker will see emergencies; it should point people to care, never diagnose | `alerts()` in `insights.py` |
+| **Safety prompts**: red-flag phrases (e.g. chest pain, difficulty breathing) in the last 7 days, or 3+ severe scores in 3 days. A tapped body area counts too: Chest + "sharp pain" is treated as chest pain | A symptom tracker will see emergencies; it should point people to care, never diagnose | `alerts()` and `log_text()` in [`insights.py`](backend/app/insights.py) |
 | **Doctor report** (`#/report`): one page with the trend, observations, frequent symptoms, worst episodes, the patient's own questions and the full log, with a print stylesheet for paper / PDF | It turns the data into the thing a patient actually brings to an appointment | [`DoctorReport.tsx`](frontend/src/components/DoctorReport.tsx) |
 | **AI summary for my doctor** (optional): on the report, a short overview, patterns and questions to ask, written by an open-weight model on Groq when a key is set and by rules otherwise; labelled with who wrote it, and one click copies the questions into the patient's notes | A doctor has minutes per appointment; prose is faster to read than tables. AI writes the words, the app supplies every number and date | [`summary.py`](backend/app/summary.py), [`DoctorSummaryCard.tsx`](frontend/src/components/DoctorSummaryCard.tsx) |
 | **Rhythm strip**: the last 30 days as one bar per day, height and colour from that day's severity, a flat dotted baseline for days with nothing logged; tap a day to filter the log | The product's signature view: a month's pattern readable in one glance, including adherence gaps | [`RhythmStrip.tsx`](frontend/src/components/RhythmStrip.tsx) |
-| **Body map** (optional): tap where it hurts on front/back figures; locations feed insights ("Head is the most affected area") and a heat map in the report | Location is one of the first things a clinician asks; free text is unreliable for it | [`BodyMap.tsx`](frontend/src/components/BodyMap.tsx), `body_area` in [`models.py`](backend/app/models.py) |
+| **Body map** (optional): tap where it hurts on front/back figures. A tap anywhere on the figure picks the nearest part (the neck and arms are only a few pixels wide), the part being aimed at is highlighted, and an empty description is started as "Head: " with the cursor ready. Locations feed insights ("Head is the most affected area"), the safety check and a heat map in the report | Location is one of the first things a clinician asks; free text is unreliable for it | [`BodyMap.tsx`](frontend/src/components/BodyMap.tsx), [`bodyGeometry.ts`](frontend/src/lib/bodyGeometry.ts), `body_area` in [`models.py`](backend/app/models.py) |
 | **Low-light mode**: a dim, warm theme designed for migraine and light sensitivity; follows the OS until chosen, applied before first paint (no white flash) | The people most likely to log symptoms are often the most light-sensitive | [`useTheme.ts`](frontend/src/hooks/useTheme.ts), `styles.css` |
 | **Faster logging**: one-tap chips for recent symptoms (restoring their location) and voice dictation where the browser supports it | Recurring symptoms are the norm; typing can hurt | [`recent.ts`](frontend/src/lib/recent.ts), [`useDictation.ts`](frontend/src/hooks/useDictation.ts) |
 | **Phone layout**: the log restacks into rows below 640 px; verified by an e2e test at 375 px | Patients log symptoms on their phones | `styles.css`, `e2e/insights-and-report.spec.ts` |
@@ -357,7 +371,82 @@ on a new page.
 is configurable and nothing is SQLite-specific apart from the connection flag, so moving to
 Postgres plus migrations is the natural next step once the schema starts changing.
 
-### Out of scope (per the brief) and next steps
+**Structured location feeds the safety check, not just the charts.** When a body part is tapped the
+form starts the description as "Head: ", which is quicker to finish than a blank box. Checking the
+rules afterwards showed that this made "Chest: sharp pain when breathing" slip past the red-flag
+phrase "chest pain". The rules now read the tapped area too: an area plus a pain word counts as
+"<area> pain" for head, chest, neck, back and abdomen, and if the text label and the tapped area
+disagree, either is enough. A safety check should err towards prompting care.
+
+---
+
+## AI usage
+
+AI tools were allowed for this build round, and I used them. This section says which tools, what
+they touched, and what was checked or changed afterwards. Git commits are authored by me and carry
+no AI attribution lines, so this section is the disclosure.
+
+### Tools
+
+| Tool | Used for |
+|---|---|
+| **Claude Code** (Anthropic's Claude, model Claude Opus 5.5), an AI coding assistant in the terminal | Development: writing and editing code, tests, CI configuration and documentation, running the tests and the app, and reviewing the result in a browser |
+| **Groq** running `openai/gpt-oss-120b` | Not a development tool: it is a runtime feature of the app, the optional doctor summary (see *The AI summary* under Key decisions) |
+
+### What the AI touched
+
+Claude Code wrote most of this repository from my direction, across every layer:
+
+- **Backend:** the FastAPI app, data model, validation, idempotency, pagination, trend and insight
+  rules, Alembic migrations, the Groq summary integration and the seed script.
+- **Frontend:** the React components, hooks, offline outbox, styles, chart, body map and doctor report.
+- **Tests and CI:** the pytest, Vitest and Playwright suites and the GitHub Actions workflow.
+- **Docs:** this README and `docs/DEMO_SCRIPT.md`.
+- **Ideas:** it proposed several of the extra features (for example the rhythm strip, body map and
+  low-light mode) and the name options; I chose which to build.
+
+What I did: set the goal and priorities from the brief; chose the product name, the extra features
+and the AI provider (Groq); used the app myself and reported problems (taps on the body map not
+registering, and wanting a tap to start the description); asked for each brief requirement to be
+checked against its "how it's checked" criteria; and decided what was committed and pushed.
+
+### What was verified, and what changed because of it
+
+Nothing was accepted on the AI's word. Each change was checked by running it:
+
+- **Automated tests on every change:** 236 backend tests (~99% coverage, failing below 95%), 175
+  frontend unit tests, and 40 end-to-end tests in a real browser against a real backend, all run
+  again in GitHub Actions on every push.
+- **Each brief requirement re-checked live:** for example 5 logs with unique timestamps stored and
+  read back, out-of-order logs returned sorted (including a 10:00 India time sorting before 08:00
+  UTC), an empty description and severity 11 rejected with field messages, and offline saves queued
+  then sent exactly once.
+- **The app was driven in a browser** (clicks, typing, phone size, low-light mode), not just tested.
+
+Problems this verification found, which were then fixed (each with a test that fails without the fix):
+
+| Found by | Problem | Change |
+|---|---|---|
+| Recording the demo | On laptop screens around 900 px tall, the pinned form hid its own Save button | Form panel scrolls within the window |
+| Using the app | Body map parts were 6–12 px wide with dead gaps, so most taps missed | A tap anywhere picks the nearest part; bigger figure; hover highlight |
+| Reviewing the safety rules | "Chest: sharp pain" (from the tap-to-start feature) didn't trigger the chest-pain prompt | Rules read the tapped area as well as the text |
+| Live-testing the AI summary | The model invented a clock time ("27:00") and called a group of entries "all moderate to severe" when one was mild | Dates and scores now come from the database; the model gets each group's lowest/highest score and only writes prose |
+| CI on Linux | Tests assumed one date format ("14 Dec") and failed under another locale | Expected labels built with the app's formatter; tests run in two locales |
+| CI on a phone-sized screen | The doctor report overflowed sideways at 375 px | Chart sizing and grid fixes |
+| Accessibility scans | Low-contrast text and missing labels | Colours and labels fixed until WCAG 2.1 AA scans pass |
+
+**Secrets:** the Groq key lives only in git-ignored `backend/.env`. When it was briefly put in the
+committed `.env.example`, it was moved out before any commit, and pushes are checked for keys first.
+
+### Limits
+
+AI-written code can be wrong in ways tests don't catch, and the AI summary can still slip on small
+details. That is why the summary is labelled, tells the reader to check it against the full log,
+never handles safety alerts, and falls back to rules on any failure.
+
+---
+
+## Out of scope (per the brief) and next steps
 
 - **Authentication / authorisation.** The patient ID is chosen in the header as a stand-in. In
   production the ID would come from the authenticated session, never from the request body, and
@@ -378,7 +467,7 @@ backend/
   app/
     main.py           ASGI entry point
     factory.py        create_app(): wiring, CORS, handlers, routes
-    config.py         environment settings
+    config.py         environment settings (+ optional backend/.env for the Groq key)
     database.py       engine, session factory, UTCDateTime type
     models.py         SymptomLog ORM model + constraints
     schemas.py        request/response models and validation
@@ -400,8 +489,10 @@ frontend/
   src/
     api/              fetch client, error classification, endpoints
     hooks/            usePatientData, useOutbox (offline sync), useTheme, useDictation, useHashView
-    components/       form, severity scale, body map, rhythm strip, table, chart, insights, doctor report
-    lib/              validation, outbox and draft storage, insight wording, severity bands, formatting
+    components/       form, severity scale, body map, rhythm strip, table, chart, insights, doctor report,
+                      doctor summary card
+    lib/              validation, outbox and draft storage, insight wording, severity bands, formatting,
+                      body map geometry and hit test
     App.tsx           page layout
 docs/DEMO_SCRIPT.md   outline for the demo video
 ```
