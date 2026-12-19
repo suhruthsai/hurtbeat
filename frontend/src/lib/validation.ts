@@ -4,6 +4,7 @@
  * They exist for fast feedback only; the server remains the source of truth
  * and its field errors are shown the same way if anything slips through.
  */
+import { isOnlyAreaPrefix } from './bodyAreas'
 import { SEVERITY_MAX, SEVERITY_MIN } from './severity'
 
 export const DESCRIPTION_MAX_LENGTH = 500
@@ -24,6 +25,8 @@ export function validateSymptomForm(values: SymptomFormValues, now: Date = new D
   const description = values.description.trim()
   if (!description) {
     errors.description = 'Describe the symptom you are experiencing.'
+  } else if (isOnlyAreaPrefix(description)) {
+    errors.description = `Describe what you feel, e.g. “${description} throbbing pain”.`
   } else if (description.length > DESCRIPTION_MAX_LENGTH) {
     errors.description = `Keep the description under ${DESCRIPTION_MAX_LENGTH} characters.`
   }

@@ -34,3 +34,29 @@ export const BODY_AREA_LABEL: Record<BodyArea, string> = {
 export function isBodyArea(value: unknown): value is BodyArea {
   return typeof value === 'string' && (BODY_AREAS as readonly string[]).includes(value)
 }
+
+/** Starter text for the description when a body part is tapped: "Head: ". */
+export function areaPrefix(area: BodyArea): string {
+  return `${area === 'general' ? 'Whole body' : BODY_AREA_LABEL[area]}: `
+}
+
+const PREFIXES = new Set(BODY_AREAS.map((area) => areaPrefix(area).trim().toLowerCase()))
+
+/** True when the description is nothing but a starter like "Head:", i.e. not written yet. */
+export function isOnlyAreaPrefix(description: string): boolean {
+  return PREFIXES.has(description.trim().toLowerCase())
+}
+
+/**
+ * "Head: throbbing pain" -> "Neck: throbbing pain" when the patient switches
+ * area after typing, so the text never contradicts the saved location.
+ * Returns null when the text doesn't start with an area label.
+ */
+export function swapAreaPrefix(description: string, area: BodyArea): string | null {
+  const text = description.trimStart()
+  const lower = text.toLowerCase()
+  for (const prefix of PREFIXES) {
+    if (lower.startsWith(prefix)) return areaPrefix(area) + text.slice(prefix.length).trimStart()
+  }
+  return null
+}

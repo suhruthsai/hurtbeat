@@ -80,7 +80,8 @@ function Figure({ caption, shapes, sides, regionClass, regionStyle, onPick }: Fi
 
 interface BodyMapProps {
   value: BodyArea | null
-  onChange: (area: BodyArea | null) => void
+  /** `via` says how it was chosen: a tap on the figure or chip, or the keyboard. */
+  onChange: (area: BodyArea | null, via: 'tap' | 'keyboard') => void
   error?: string
   disabled?: boolean
 }
@@ -94,7 +95,7 @@ export function BodyMap({ value, onChange, error, disabled }: BodyMapProps) {
   const name = useId()
   const [focused, setFocused] = useState<BodyArea | 'none' | null>(null)
 
-  const pick = (area: BodyArea) => onChange(area === value ? null : area)
+  const pick = (area: BodyArea) => onChange(area === value ? null : area, 'tap')
   const regionClass = (area: BodyArea) =>
     `body-region${area === value ? ' is-selected' : ''}${area === focused ? ' is-focused' : ''}`
 
@@ -115,7 +116,7 @@ export function BodyMap({ value, onChange, error, disabled }: BodyMapProps) {
             type="radio"
             name={name}
             checked={value === null}
-            onChange={() => onChange(null)}
+            onChange={() => onChange(null, 'keyboard')}
             onFocus={() => setFocused('none')}
             onBlur={() => setFocused(null)}
           />
@@ -128,7 +129,7 @@ export function BodyMap({ value, onChange, error, disabled }: BodyMapProps) {
               name={name}
               value={area}
               checked={value === area}
-              onChange={() => onChange(area)}
+              onChange={() => onChange(area, 'keyboard')}
               onFocus={() => setFocused(area)}
               onBlur={() => setFocused(null)}
             />
@@ -154,7 +155,7 @@ export function BodyMap({ value, onChange, error, disabled }: BodyMapProps) {
             {value ? (
               <>
                 <strong>{BODY_AREA_LABEL[value]}</strong>
-                <button type="button" className="link-button" onClick={() => onChange(null)} tabIndex={-1} aria-hidden="true">
+                <button type="button" className="link-button" onClick={() => onChange(null, 'tap')} tabIndex={-1} aria-hidden="true">
                   Clear
                 </button>
               </>

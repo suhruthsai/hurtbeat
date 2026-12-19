@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 
 import { ApiError, MESSAGES } from '../api/client'
 import { useDictation } from '../hooks/useDictation'
+import { areaPrefix, isOnlyAreaPrefix, swapAreaPrefix } from '../lib/bodyAreas'
 import { clearDraft, readDraft, writeDraft } from '../lib/draft'
 import { newRequestKey } from '../lib/ids'
 import type { RecentSymptom } from '../lib/recent'
@@ -101,6 +102,33 @@ export function SymptomForm({ patientId, onSubmit, recentSymptoms = [] }: Sympto
     changeDescription(recent.description)
     setBodyArea(recent.bodyArea)
     descriptionRef.current?.focus()
+  }
+
+  // Set when a tapped body part writes "Head: " into the box; the effect below
+  // then moves the cursor after it, so the patient just keeps typing.
+  const cursorToEnd = useRef(false)
+  useEffect(() => {
+    const box = descriptionRef.current
+    if (!cursorToEnd.current || !box) return
+    cursorToEnd.current = false
+    box.focus()
+    box.setSelectionRange(box.value.length, box.value.length)
+  }, [description])
+
+  /**
+   * Tapping a body part starts the description for the patient ("Head: ") if
+   * they haven't written anything yet. If what they wrote starts with an area
+   * label, only that label is swapped ("Head: …" -> "Neck: …"); otherwise their
+   * words are never changed. The area is also saved separately as structured data.
+   */
+  function chooseBodyArea(area: BodyArea | null, via: 'tap' | 'keyboard') {
+    setBodyArea(area)
+    const unwritten = !description.trim() || isOnlyAreaPrefix(description)
+    const next = unwritten ? (area ? areaPrefix(area) : '') : area ? swapAreaPrefix(description, area) : null
+    if (next === null || next === description) return
+    // Keyboard users stay in the area list; only a tap on an empty box moves them to it.
+    cursorToEnd.current = via === 'tap' && area !== null && unwritten
+    changeDescription(next)
   }
 
   async function save() {
@@ -239,7 +267,7 @@ export function SymptomForm({ patientId, onSubmit, recentSymptoms = [] }: Sympto
 
       <SeverityScale value={severity} onChange={setSeverity} error={errors.severity} disabled={submitting} />
 
-      <BodyMap value={bodyArea} onChange={setBodyArea} error={errors.body_area} disabled={submitting} />
+      <BodyMap value={bodyArea} onChange={chooseBodyArea} error={errors.body_area} disabled={submitting} />
 
       <div className={`field${errors.timestamp ? ' field--invalid' : ''}`}>
         <span className="field__label">When did it happen?</span>

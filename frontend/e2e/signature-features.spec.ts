@@ -111,3 +111,19 @@ test.describe('body map on a touchscreen phone', () => {
     await expect(page.locator('.body-map__status strong')).toHaveText('Neck')
   })
 })
+
+test('body map: tapping a part starts the description, ready to type', async ({ page }) => {
+  await tapBodyArea(page, 'Head')
+
+  const description = descriptionField(page)
+  await expect(description).toHaveValue('Head: ')
+  await expect(description).toBeFocused()
+
+  await page.keyboard.type('throbbing pain')
+  await page.getByRole('radio', { name: /^6 —/ }).check()
+  await page.getByRole('button', { name: 'Save entry' }).click()
+
+  await expect(page.getByRole('status').filter({ hasText: 'Logged “Head: throbbing pain”' })).toBeVisible()
+  await expect(tableDescriptions(page).last()).toContainText('Head: throbbing pain')
+  await expect(page.locator('.log-table__area').last()).toHaveText('Head')
+})

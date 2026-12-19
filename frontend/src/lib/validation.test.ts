@@ -31,4 +31,11 @@ describe('validateSymptomForm', () => {
     expect(validateSymptomForm({ ...valid, occurredAt: new Date('2026-12-17T12:00:00Z') }, NOW).timestamp).toBeDefined()
     expect(validateSymptomForm({ ...valid, occurredAt: new Date('2026-12-01T12:00:00Z') }, NOW).timestamp).toBeUndefined()
   })
+
+  it('treats a bare body-area starter as not described yet', () => {
+    const errors = validateSymptomForm({ ...valid, description: 'Head: ' }, NOW)
+
+    expect(errors.description).toBe('Describe what you feel, e.g. “Head: throbbing pain”.')
+    expect(validateSymptomForm({ ...valid, description: 'Head: throbbing' }, NOW).description).toBeUndefined()
+  })
 })
